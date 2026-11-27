@@ -41,12 +41,12 @@ juce_add_plugin(SwellThrow
     PLUGIN_CODE Sthw
     FORMATS ${SWELL_FORMATS}
     PRODUCT_NAME "Swell Throw"
-    DESCRIPTION "Automatic reverb and delay throws"
+    DESCRIPTION "Vocal throw clips"
     IS_SYNTH FALSE
     NEEDS_MIDI_INPUT FALSE
     NEEDS_MIDI_OUTPUT FALSE
     IS_MIDI_EFFECT FALSE
-    EDITOR_WANTS_KEYBOARD_FOCUS FALSE
+    EDITOR_WANTS_KEYBOARD_FOCUS TRUE
     COPY_PLUGIN_AFTER_BUILD FALSE
     AU_MAIN_TYPE kAudioUnitType_Effect
     VST3_CATEGORIES Fx Reverb Delay)
@@ -57,16 +57,12 @@ set(SWELL_SOURCES
     Source/ThrowEngine.cpp
     Source/Licence/SwellLicence.cpp)
 
-juce_add_binary_data(SwellThrowAssets SOURCES
-    Assets/swell_mark.png
-    Assets/geist_regular.ttf
-    Assets/geist_semibold.ttf)
+juce_add_binary_data(SwellThrowAssets SOURCES Resources/logo_s.png)
 
 set(SWELL_DEFS
     JUCE_WEB_BROWSER=0
     JUCE_USE_CURL=0
     JUCE_VST3_CAN_REPLACE_VST2=0
-    JUCE_DISPLAY_SPLASH_SCREEN=0
     SWELL_VERSION="${PROJECT_VERSION}")
 
 target_sources(SwellThrow PRIVATE ${SWELL_SOURCES})

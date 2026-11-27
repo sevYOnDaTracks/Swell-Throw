@@ -1,63 +1,29 @@
-// Banc de test hors-ligne de Swell Throw : le chemin complet du plugin (processBlock), avec des mesures chiffrées.
-//   - Sur une vraie voix (3 phrases) : un throw par phrase, déclenché après le silence réglé, sur le dernier mot.
-//   - La voix sèche ressort intacte tant qu'aucun throw ne sonne.
-//   - Déclenche : une phrase sur deux, phrases longues.
-//   - Delay : le premier écho arrive au temps du tempo (1/4 à 120 BPM = 0,5 s).
-//   - Un son continu ne déclenche rien tant qu'il ne s'arrête pas ; le silence ne déclenche rien.
-//   - Tous les presets, 44,1 et 96 kHz : pas de NaN, niveau raisonnable.
-// Écrit des WAV à écouter et des captures PNG de l'interface.
-//   SwellThrowTest <dossier de sortie> [voix.wav]
+// Banc de test hors ligne de Swell Throw, sur une vraie voix (Tests/voix.wav : 3 phrases).
+//   - Phrases et mots trouvés ; le dernier mot de chaque phrase reçoit le throw.
+//   - Le clip : la voix sèche intacte, la queue du throw dans le silence, Throw only, Delay au tempo, Rise, Duck, mots choisis.
+//   - Le plugin : son traversant intact, capture, clip écrit, re-rendu, pré-écoute, clic sur un mot, état du projet.
+//   - Captures PNG de l'interface.
+//   SwellThrowTest <dossier de sortie> <voix.wav>
 #include <juce_audio_formats/juce_audio_formats.h>
 #include <juce_events/juce_events.h>
 #include "../Source/PluginProcessor.h"
 #include "../Source/PluginEditor.h"
 #include <cstdio>
+#include <cstdlib>
 
 using namespace juce;
-using swellthrow::Processor;
 
 static bool ok = true;
-static String u (const char* s) { return String::fromUTF8 (s); }
 static void check (bool cond, const String& what)
 {
     std::printf ("  [%s] %s\n", cond ? "ok" : "FAIL", what.toRawUTF8());
     ok &= cond;
 }
 
-static void setParam (Processor& p, const char* id, float v)
+static void setParam (ThrowAudioProcessor& p, const char* id, float v)
 {
-    auto* prm = p.params.getParameter (id);
+    auto* prm = p.apvts.getParameter (id);
     prm->setValueNotifyingHost (prm->convertTo0to1 (v));
-}
-
-struct Run
-{
-    AudioBuffer<float> out;
-    std::vector<int64> fires, wordFrom, wordTo;
-};
-
-static Run render (Processor& p, const AudioBuffer<float>& in, double sr, int block = 512)
-{
-    p.setPlayConfigDetails (2, 2, sr, block);
-    p.prepareToPlay (sr, block);
-    Run r { AudioBuffer<float> (in), {}, {}, {} };
-    MidiBuffer midi;
-    int64 lastFire = -1;
-    for (int s = 0; s < r.out.getNumSamples(); s += block)
-    {
-        const int n = jmin (block, r.out.getNumSamples() - s);
-        AudioBuffer<float> view (r.out.getArrayOfWritePointers(), 2, s, n);
-        p.processBlock (view, midi);
-        auto& e = p.getEngine();
-        if (e.lastThrowStart() != lastFire)
-        {
-            lastFire = e.lastThrowStart();
-            r.fires.push_back (lastFire);
-            r.wordFrom.push_back (e.lastWordStart());
-            r.wordTo.push_back (e.lastWordEnd());
-        }
-    }
-    return r;
 }
 
 static AudioBuffer<float> loadVoice (const File& f, double& srOut)
@@ -77,18 +43,13 @@ static AudioBuffer<float> loadVoice (const File& f, double& srOut)
     return b;
 }
 
-// Fins de phrase : dernier échantillon au-dessus de −40 dBFS avant un silence d'au moins 0,6 s.
-static std::vector<int> phraseEnds (const AudioBuffer<float>& b, double sr)
+static void writeWav (const File& f, const AudioBuffer<float>& b, double sr)
 {
-    std::vector<int> ends;
-    const float thr = 0.01f;
-    int last = -1, quiet = 0;
-    for (int i = 0; i < b.getNumSamples(); ++i)
-    {
-        if (std::abs (b.getSample (0, i)) > thr) { last = i; quiet = 0; }
-        else if (last >= 0 && ++quiet == (int) (0.6 * sr)) ends.push_back (last);
-    }
-    return ends;
+    f.deleteFile();
+    WavAudioFormat wav;
+    std::unique_ptr<OutputStream> stream (f.createOutputStream());
+    if (auto w = wav.createWriterFor (stream, AudioFormatWriterOptions().withSampleRate (sr).withNumChannels (2).withBitsPerSample (24)))
+        w->writeFromAudioSampleBuffer (b, 0, b.getNumSamples());
 }
 
 static float rmsDb (const AudioBuffer<float>& b, int from, int len)
@@ -102,29 +63,20 @@ static float rmsDb (const AudioBuffer<float>& b, int from, int len)
     return Decibels::gainToDecibels ((float) std::sqrt (s / (2.0 * len)), -200.0f);
 }
 
-static AudioBuffer<float> difference (const AudioBuffer<float>& a, const AudioBuffer<float>& b)
+// le throw seul : le clip moins la voix sèche (placée après le préroll)
+static AudioBuffer<float> wetOf (const ThrowEngine::Result& r, const AudioBuffer<float>& dry)
 {
-    AudioBuffer<float> d (a);
-    for (int ch = 0; ch < 2; ++ch) d.addFrom (ch, 0, b, ch, 0, b.getNumSamples(), -1.0f);
-    return d;
+    AudioBuffer<float> w (r.clip);
+    for (int ch = 0; ch < 2; ++ch)
+        w.addFrom (ch, r.preroll, dry, ch, 0, jmin (dry.getNumSamples(), w.getNumSamples() - r.preroll), -1.0f);
+    return w;
 }
 
-static void writeWav (const File& f, const AudioBuffer<float>& b, double sr)
+static void pump (ThrowAudioProcessor& p, int ms = 400)
 {
-    f.deleteFile();
-    WavAudioFormat wav;
-    std::unique_ptr<OutputStream> stream (f.createOutputStream());
-    if (auto w = wav.createWriterFor (stream, AudioFormatWriterOptions().withSampleRate (sr).withNumChannels (2).withBitsPerSample (24)))
-        w->writeFromAudioSampleBuffer (b, 0, b.getNumSamples());
-}
-
-static void setMode (Processor& p, int mode, float sens = 45.0f)
-{
-    p.setCurrentProgram (0);
-    setParam (p, "mode", (float) mode);
-    setParam (p, "sens", sens);
-    setParam (p, "trigger", 0.0f);
-    setParam (p, "reverse", 0.0f);
+    MessageManager::getInstance()->runDispatchLoopUntil (ms);
+    p.waitForRender (8000);
+    MessageManager::getInstance()->runDispatchLoopUntil (50);
 }
 
 int main (int argc, char** argv)
@@ -133,200 +85,238 @@ int main (int argc, char** argv)
     ScopedJuceInitialiser_GUI init;
     const File outDir = File::getCurrentWorkingDirectory().getChildFile (argc > 1 ? argv[1] : "test-out");
     outDir.createDirectory();
-    const File voiceFile = argc > 2 ? File::getCurrentWorkingDirectory().getChildFile (argv[2])
-                                    : File (__FILE__).getSiblingFile ("voix.wav");
+    const auto clipsDir = outDir.getChildFile ("clips");
+    clipsDir.deleteRecursively();
+    setenv ("SWELL_THROW_FOLDER", clipsDir.getFullPathName().toRawUTF8(), 1);
+
     double sr = 44100.0;
-    const auto voice = loadVoice (voiceFile, sr);
-    std::printf ("Swell Throw — banc de test (%s, %.1f s)\n", voiceFile.getFileName().toRawUTF8(), voice.getNumSamples() / sr);
+    const auto voice = loadVoice (File::getCurrentWorkingDirectory().getChildFile (argc > 2 ? argv[2] : "Tests/voix.wav"), sr);
     if (voice.getNumSamples() == 0) { std::printf ("voix introuvable\n"); return 1; }
+    std::printf ("Swell Throw — banc de test (%.1f s de voix)\n", voice.getNumSamples() / sr);
+    auto ms = [&] (int samples) { return roundToInt (samples * 1000.0 / sr); };
 
-    const auto ends = phraseEnds (voice, sr);
-    check (ends.size() == 3, u ("la voix de test a 3 phrases (") + String ((int) ends.size()) + ")");
+    ThrowEngine::Settings base;
+    base.mode = ThrowEngine::reverbMode;
+    const auto words = ThrowEngine::findWords (voice, sr, base.gapMs);
 
+    std::printf ("[1] phrases et mots\n");
     {
-        std::printf ("Détection sur la voix (mode Reverb, sensibilité 45 %% = 300 ms)\n");
-        Processor p;
-        setMode (p, 0, 45.0f);
-        const auto r = render (p, voice, sr);
-        check (r.fires.size() == ends.size(), u ("un throw par phrase (") + String ((int) r.fires.size()) + ")");
-        const float wait = swellthrow::silenceMs (0.45f);
-        for (size_t k = 0; k < jmin (r.fires.size(), ends.size()); ++k)
+        const int phrases = words.empty() ? 0 : words.back().phrase + 1;
+        check (phrases == 3, String (phrases) + " phrases, " + String ((int) words.size()) + " mots");
+        const auto last = ThrowEngine::defaultThrows (words);
+        check (last.size() == 3, "le dernier mot de chaque phrase est choisi (" + String ((int) last.size()) + ")");
+        for (int w : last)
         {
-            const float afterMs = (float) (r.fires[k] - ends[k]) * 1000.0f / (float) sr;
-            const float wordMs = (float) (r.wordTo[k] - r.wordFrom[k]) * 1000.0f / (float) sr;
-            const float endGapMs = (float) (r.wordTo[k] - ends[k]) * 1000.0f / (float) sr; // > 0 : le mot garde sa chute
-            check (afterMs > wait - 60.0f && afterMs < wait + 60.0f,
-                   u ("phrase ") + String ((int) k + 1) + u (" : throw ") + String (roundToInt (afterMs)) + u (" ms après la fin (attendu ≈ ") + String (roundToInt (wait)) + " ms)");
-            check (wordMs >= 180.0f && wordMs <= 1000.0f, u ("        dernier mot capté : ") + String (roundToInt (wordMs)) + " ms");
-            check (endGapMs > -20.0f && endGapMs < 150.0f, u ("        il va jusqu'au bout de la phrase (") + (endGapMs >= 0 ? "+" : "") + String (roundToInt (endGapMs)) + " ms)");
-        }
-        const auto wet = difference (r.out, voice);
-        if (! r.fires.empty())
-        {
-            float maxBefore = 0.0f;
-            for (int ch = 0; ch < 2; ++ch)
-                for (int i = 0; i < (int) r.fires[0]; ++i) maxBefore = jmax (maxBefore, std::abs (wet.getSample (ch, i)));
-            int firstDiff = -1;
-            for (int i = 0; i < (int) r.fires[0] && firstDiff < 0; ++i)
-                if (std::abs (wet.getSample (0, i)) > 1.0e-6f) firstDiff = i;
-            check (maxBefore < 1.0e-6f, u ("voix sèche intacte avant le 1er throw (écart max ") + String (maxBefore, 8)
-                                            + u (", 1er écart à ") + String (firstDiff / sr, 3) + " s, throw à " + String (r.fires[0] / sr, 3) + " s)");
-            for (size_t k = 0; k < r.fires.size(); ++k)
-            {
-                const float db = rmsDb (wet, (int) r.fires[k] + (int) (0.05 * sr), (int) (0.5 * sr));
-                check (db > -36.0f, u ("throw ") + String ((int) k + 1) + u (" audible dans le silence : ") + String (db, 1) + " dBFS");
-            }
-        }
-        writeWav (outDir.getChildFile ("voix-seche.wav"), voice, sr);
-        writeWav (outDir.getChildFile ("throw-reverb.wav"), r.out, sr);
-    }
-
-    {
-        std::printf ("Sensibilité\n");
-        for (float sens : { 0.0f, 100.0f })
-        {
-            Processor p;
-            setMode (p, 0, sens);
-            const auto r = render (p, voice, sr);
-            const float wait = swellthrow::silenceMs (sens * 0.01f);
-            bool good = r.fires.size() == ends.size();
-            for (size_t k = 0; good && k < r.fires.size(); ++k)
-                good = std::abs ((float) (r.fires[k] - ends[k]) * 1000.0f / (float) sr - wait) < 60.0f;
-            check (good, u ("sensibilité ") + String ((int) sens) + u (" % : throws ") + String (roundToInt (wait)) + u (" ms après chaque phrase"));
+            const auto& wd = words[(size_t) w];
+            check (wd.end - wd.start >= (int) (0.15 * sr) && wd.end - wd.start <= (int) (0.9 * sr),
+                   "    phrase " + String (wd.phrase + 1) + " : dernier mot " + String (ms (wd.end - wd.start)) + " ms");
         }
     }
 
+    std::printf ("[2] clip voix + throw (Reverb)\n");
     {
-        std::printf ("Déclenche\n");
-        Processor p;
-        setMode (p, 0);
-        setParam (p, "trigger", 1.0f);
-        auto r = render (p, voice, sr);
-        check (r.fires.size() == 2, u ("1 phrase sur 2 : ") + String ((int) r.fires.size()) + u (" throws sur 3 phrases"));
-        setParam (p, "trigger", 2.0f);
-        r = render (p, voice, sr);
-        check (r.fires.size() >= 1 && r.fires.size() < 3, u ("phrases longues : ") + String ((int) r.fires.size()) + u (" throws (la phrase courte est sautée)"));
-    }
-
-    {
-        std::printf ("Delay synchronisé\n");
-        Processor p;
-        setMode (p, 1);
-        setParam (p, "size", 55.0f); // 1/4
-        setParam (p, "decay", 50.0f);
-        const auto r = render (p, voice, sr); // pas d'hôte : 120 BPM
-        const auto wet = difference (r.out, voice);
-        if (! r.fires.empty())
+        const auto r = ThrowEngine::render (voice, sr, base);
+        check (r.ok && r.thrown.size() == 3 && r.preroll == 0, String::fromUTF8 ("3 throws, pas de préroll"));
+        const auto wet = wetOf (r, voice);
+        const int firstWord = words[(size_t) r.thrown.front()].start;
+        float before = 0;
+        for (int ch = 0; ch < 2; ++ch)
+            for (int i = 0; i < firstWord; ++i) before = jmax (before, std::abs (wet.getSample (ch, i)));
+        check (before < 1.0e-5f, String::fromUTF8 ("voix sèche intacte avant le 1er mot envoyé (écart ") + String (before, 7) + ")");
+        for (int w : r.thrown)
         {
-            int first = -1;
-            for (int i = (int) r.fires[0]; i < wet.getNumSamples() && first < 0; ++i)
-                if (std::abs (wet.getSample (0, i)) > 0.01f || std::abs (wet.getSample (1, i)) > 0.01f) first = i;
-            const float ms = (float) (first - r.fires[0]) * 1000.0f / (float) sr;
-            check (first > 0 && std::abs (ms - 500.0f) < 40.0f, u ("1er écho ") + String (roundToInt (ms)) + u (" ms après le throw (1/4 à 120 BPM = 500 ms)"));
+            const float db = rmsDb (wet, words[(size_t) w].end + (int) (0.05 * sr), (int) (0.5 * sr));
+            check (db > -36.0f, "    throw du mot " + String (w + 1) + " dans le silence : " + String (db, 1) + " dBFS");
         }
-        writeWav (outDir.getChildFile ("throw-delay.wav"), r.out, sr);
-        setParam (p, "mode", 2.0f);
-        writeWav (outDir.getChildFile ("throw-les-deux.wav"), render (p, voice, sr).out, sr);
-        setParam (p, "mode", 0.0f);
-        setParam (p, "reverse", 1.0f);
-        writeWav (outDir.getChildFile ("throw-reverse.wav"), render (p, voice, sr).out, sr);
+        check (r.clip.getNumSamples() > voice.getNumSamples(), String::fromUTF8 ("le clip garde la queue après la voix (+")
+               + String ((r.clip.getNumSamples() - voice.getNumSamples()) / sr, 1) + " s)");
+        writeWav (outDir.getChildFile ("01_voix.wav"), voice, sr);
+        writeWav (outDir.getChildFile ("02_reverb.wav"), r.clip, sr);
     }
 
+    std::printf ("[3] Throw only\n");
     {
-        std::printf ("Sons qui ne sont pas des phrases\n");
-        Processor p;
-        setMode (p, 2);
-        AudioBuffer<float> held (2, (int) (5.0 * sr));
-        held.clear();
-        Random rnd (3);
-        for (int i = 0; i < (int) (3.0 * sr); ++i)
-        {
-            const float v = 0.2f * (rnd.nextFloat() * 2.0f - 1.0f);
-            held.setSample (0, i, v); held.setSample (1, i, v);
-        }
-        const auto r = render (p, held, sr);
-        check (r.fires.size() == 1 && r.fires[0] > (int64) (3.0 * sr), u ("son continu de 3 s : un seul throw, après son arrêt"));
-        AudioBuffer<float> silence (2, (int) (3.0 * sr));
-        silence.clear();
-        const auto s = render (p, silence, sr);
-        check (s.fires.empty() && s.out.getMagnitude (0, s.out.getNumSamples()) == 0.0f, u ("silence : aucun throw, sortie nulle"));
+        auto s = base; s.throwOnly = true;
+        const auto r = ThrowEngine::render (voice, sr, s);
+        const int firstWord = words[(size_t) r.thrown.front()].start;
+        check (r.clip.getMagnitude (0, firstWord) < 1.0e-6f && rmsDb (r.clip, 0, r.clip.getNumSamples()) > -45.0f,
+               "le clip ne contient que le throw");
+        writeWav (outDir.getChildFile ("03_throw_only.wav"), r.clip, sr);
     }
 
+    std::printf ("[4] Delay au tempo\n");
     {
-        std::printf ("Presets\n");
+        auto s = base; s.mode = ThrowEngine::delayMode; s.time = 3; s.bpm = 120.0; // 1/4 = 500 ms
+        const auto r = ThrowEngine::render (voice, sr, s);
+        const auto wet = wetOf (r, voice);
+        const int w0 = words[(size_t) r.thrown.front()].start;
+        int first = -1;
+        for (int i = w0; i < wet.getNumSamples() && first < 0; ++i)
+            if (std::abs (wet.getSample (0, i)) > 0.01f || std::abs (wet.getSample (1, i)) > 0.01f) first = i;
+        check (first > 0 && std::abs (ms (first - w0) - 500) < 40, String::fromUTF8 ("1er écho ") + String (ms (first - w0)) + String::fromUTF8 (" ms après le mot (1/4 à 120 BPM)"));
+        writeWav (outDir.getChildFile ("04_delay.wav"), r.clip, sr);
+        s.mode = ThrowEngine::bothMode; s.time = 1;
+        writeWav (outDir.getChildFile ("05_both.wav"), ThrowEngine::render (voice, sr, s).clip, sr);
+    }
+
+    std::printf ("[5] mots choisis\n");
+    {
+        auto s = base; s.customWords = true; s.words = { 0 };
+        const auto r = ThrowEngine::render (voice, sr, s);
+        check (r.thrown.size() == 1 && r.thrown[0] == 0, String::fromUTF8 ("seul le 1er mot est envoyé"));
+        const auto wet = wetOf (r, voice);
+        check (rmsDb (wet, words[0].end, (int) (0.3 * sr)) > -40.0f, "la queue suit le 1er mot");
+    }
+
+    std::printf ("[6] Rise (reverse)\n");
+    {
+        auto s = base; s.rise = ThrowEngine::riseAndTail; s.bpm = 120.0;
+        const auto r = ThrowEngine::render (voice, sr, s);
+        const int beat = (int) (0.5 * sr);
+        check (r.preroll >= 0 && r.preroll % beat == 0, String::fromUTF8 ("préroll en temps entiers (") + String (r.preroll / beat) + " temps)");
+        const auto wet = wetOf (r, voice);
+        const int w = r.preroll + words[(size_t) r.thrown.front()].start;
+        check (rmsDb (wet, w - (int) (0.3 * sr), (int) (0.3 * sr)) > -40.0f, String::fromUTF8 ("la montée sonne juste avant le mot"));
+        writeWav (outDir.getChildFile ("06_rise.wav"), r.clip, sr);
+    }
+
+    std::printf ("[7] Duck\n");
+    {
+        auto s = base; s.decay = 0.9f;
+        const auto plain = wetOf (ThrowEngine::render (voice, sr, s), voice);
+        s.duck = 1.0f;
+        const auto ducked = wetOf (ThrowEngine::render (voice, sr, s), voice);
+        int p2 = 0;
+        for (auto& w : words) if (w.phrase == 1) { p2 = w.start; break; }
+        const float a = rmsDb (plain, p2, (int) (0.6 * sr)), b = rmsDb (ducked, p2, (int) (0.6 * sr));
+        check (b < a - 6.0f, "la queue s'efface sous la phrase suivante (" + String (a, 1) + " -> " + String (b, 1) + " dB)");
+    }
+
+    std::printf ("[8] presets (44,1 et 96 kHz)\n");
+    {
+        ThrowAudioProcessor p;
         for (double rate : { 44100.0, 96000.0 })
-            for (int i = 0; i < (int) Processor::presets().size(); ++i)
+            for (int i = 0; i < p.getNumPrograms(); ++i)
             {
-                Processor p;
-                p.setCurrentProgram (i);
-                const auto r = render (p, voice, rate);
+                p.loadPreset (i);
+                const auto r = ThrowEngine::render (voice, rate, p.currentSettings());
                 bool finite = true;
                 for (int ch = 0; ch < 2; ++ch)
-                    for (int k = 0; k < r.out.getNumSamples(); ++k) finite &= std::isfinite (r.out.getSample (ch, k));
-                const float peak = r.out.getMagnitude (0, r.out.getNumSamples());
-                const auto wet = difference (r.out, voice);
-                const float wetDb = rmsDb (wet, 0, wet.getNumSamples());
-                check (finite && peak < 1.6f && r.fires.size() >= 2 && wetDb > -45.0f,
-                       String (rate / 1000.0, 1) + " kHz  " + p.getProgramName (i).paddedRight (' ', 20) + " throws " + String ((int) r.fires.size())
-                           + u ("  crête ") + String (Decibels::gainToDecibels (peak), 1) + u (" dBFS  throw ") + String (wetDb, 1) + " dB");
-                if (rate == 44100.0)
-                    writeWav (outDir.getChildFile ("preset-" + String (i + 1) + ".wav"), r.out, rate);
+                    for (int k = 0; k < r.clip.getNumSamples(); ++k) finite &= std::isfinite (r.clip.getSample (ch, k));
+                const float peak = r.clip.getMagnitude (0, r.clip.getNumSamples());
+                check (r.ok && finite && peak <= 0.99f && r.thrown.size() == 3,
+                       String (rate / 1000.0, 1) + " kHz  " + p.getProgramName (i).paddedRight (' ', 18) + " crête "
+                           + String (Decibels::gainToDecibels (peak), 1) + " dBFS, " + String (r.clip.getNumSamples() / rate, 1) + " s");
             }
     }
 
+    std::printf ("[9] plugin\n");
+    ThrowAudioProcessor p;
+    p.setPlayConfigDetails (2, 2, sr, 512);
+    p.prepareToPlay (sr, 512);
     {
-        std::printf ("Taille d'ouverture\n");
+        AudioBuffer<float> b (2, 512); MidiBuffer m;
+        for (int ch = 0; ch < 2; ++ch) b.copyFrom (ch, 0, voice, ch, (int) (1.0 * sr), 512);
+        AudioBuffer<float> ref (b);
+        p.processBlock (b, m);
+        float diff = 0; for (int n = 0; n < 512; ++n) diff = jmax (diff, std::abs (b.getSample (0, n) - ref.getSample (0, n)));
+        check (diff == 0.0f, "le son traverse sans changement");
+
+        p.toggleCapture();
+        for (int pos = 0; pos + 512 <= voice.getNumSamples(); pos += 512)
         {
-            Processor p;
-            std::unique_ptr<AudioProcessorEditor> ed (p.createEditor());
-            check (ed->getWidth() == 960 && ed->getHeight() == 660, u ("nouvelle instance ouverte à 100 % (") + String (ed->getWidth()) + "x" + String (ed->getHeight()) + ")");
+            AudioBuffer<float> blk (2, 512);
+            for (int ch = 0; ch < 2; ++ch) blk.copyFrom (ch, 0, voice, ch, pos, 512);
+            p.processBlock (blk, m);
         }
-        {
-            Processor a;
-            { std::unique_ptr<AudioProcessorEditor> ed (a.createEditor()); ed->setSize (1200, 825); }
-            MemoryBlock state; a.getStateInformation (state);
-            Processor b; b.setStateInformation (state.getData(), (int) state.getSize());
-            std::unique_ptr<AudioProcessorEditor> ed (b.createEditor());
-            check (ed->getWidth() == 1200, u ("taille sauvegardée conservée (") + String (ed->getWidth()) + "x" + String (ed->getHeight()) + ")");
-        }
+        check (p.getCaptureState() == ThrowAudioProcessor::CaptureState::recording, String::fromUTF8 ("la capture démarre au premier son"));
+        p.toggleCapture();
+        b.clear(); p.processBlock (b, m);
+        pump (p, 300);
+        const auto info = p.getRenderInfo();
+        check (info.file.existsAsFile(), String::fromUTF8 ("clip écrit : ") + info.file.getFileName());
+        check (info.thrown.size() == 3, String::fromUTF8 ("le clip capturé jette 3 mots (") + info.status + ")");
+        check (clipsDir.getChildFile ("Sources").getNumberOfChildFiles (File::findFiles, "*.wav") == 1, String::fromUTF8 ("la voix capturée est gardée pour le projet"));
+
+        const auto first = info.file;
+        setParam (p, ParamID::decay, 0.9f);
+        pump (p);
+        const auto second = p.getRenderInfo().file;
+        check (second.existsAsFile() && second != first && ! first.existsAsFile(), String::fromUTF8 ("un réglage refait le clip, l'ancien (jamais glissé) est supprimé"));
+
+        p.togglePreview();
+        float mx = 0;
+        for (int i = 0; i < 100; ++i) { b.clear(); p.processBlock (b, m); mx = jmax (mx, b.getMagnitude (0, 512)); }
+        check (mx > 0.05f, String::fromUTF8 ("la pré-écoute joue le clip"));
+        p.stopPreview();
+
+        p.toggleWord (0);
+        check (p.isWordPlaying(), "cliquer un mot le fait entendre");
+        pump (p);
+        auto thrown = p.getRenderInfo().thrown;
+        check (thrown.size() == 4 && thrown.front() == 0, String::fromUTF8 ("le mot cliqué rejoint le throw (") + String ((int) thrown.size()) + " mots)");
+        p.toggleWord (0);
+        pump (p);
+        check (p.getRenderInfo().thrown.size() == 3, "un 2e clic le retire");
+        p.toggleWord (1);
+        pump (p);
+        MemoryBlock state; p.getStateInformation (state);
+        ThrowAudioProcessor q;
+        q.setPlayConfigDetails (2, 2, sr, 512);
+        q.prepareToPlay (sr, 512);
+        q.setStateInformation (state.getData(), (int) state.getSize());
+        MessageManager::getInstance()->runDispatchLoopUntil (100);
+        pump (q, 600);
+        check (q.getRenderInfo().thrown == p.getRenderInfo().thrown && q.getRenderInfo().file.existsAsFile(),
+               String::fromUTF8 ("à la réouverture du projet, la voix et les mots choisis reviennent"));
+        p.resetWords();
+        pump (p);
+        check (p.getRenderInfo().thrown.size() == 3, String::fromUTF8 ("« Last word of each phrase » revient au choix automatique"));
     }
 
+    std::printf ("[ui] captures\n");
     {
-        std::printf ("Captures\n");
-        // on joue la voix jusqu'à un moment choisi (en secondes) pour que le hero montre la phrase et son throw
-        struct Shot { int preset; int mode; bool more; double until; const char* name; int width = 960; };
-        const double t3 = ends.size() == 3 ? ends[2] / sr : 8.0;
-        for (auto s : { Shot { 0, 2, false, t3 + 1.3, "ui-les-deux.png" }, Shot { 0, 1, false, t3 + 1.3, "ui-delay.png" },
-                        Shot { 2, 0, true, t3 + 1.3, "ui-reverb-plus.png" }, Shot { 0, 2, false, 0.0, "ui-vide.png" },
-                        Shot { 3, 1, true, t3 + 1.0, "ui-grand.png", 1440 }, Shot { 6, 0, false, t3 + 1.0, "ui-petit.png", 600 } })
+        setParam (p, ParamID::decay, 0.6f);
+        pump (p);
+        std::unique_ptr<AudioProcessorEditor> ed (p.createEditor());
+        ed->setBounds (0, 0, ed->getWidth(), ed->getHeight());
+        auto* main = dynamic_cast<ThrowAudioProcessorEditor*> (ed.get());
+        check (main != nullptr, String::fromUTF8 ("fenêtre ") + String (ed->getWidth()) + "x" + String (ed->getHeight()));
+        if (main == nullptr) return 1;
+        MessageManager::getInstance()->runDispatchLoopUntil (300);
+        main->getView().refreshNow();
+        auto snap = [&] (Component& c, const char* name)
         {
-            Processor p;
-            p.setCurrentProgram (s.preset);
-            setParam (p, "mode", (float) s.mode);
-            if (s.until > 0.0)
-            {
-                AudioBuffer<float> part (2, jmin (voice.getNumSamples(), (int) (s.until * sr)));
-                for (int ch = 0; ch < 2; ++ch) part.copyFrom (ch, 0, voice, ch, 0, part.getNumSamples());
-                if ((int) (s.until * sr) > voice.getNumSamples())
-                {
-                    AudioBuffer<float> longer (2, (int) (s.until * sr));
-                    longer.clear();
-                    for (int ch = 0; ch < 2; ++ch) longer.copyFrom (ch, 0, part, ch, 0, part.getNumSamples());
-                    part = longer;
-                }
-                render (p, part, sr);
-            }
-            std::unique_ptr<AudioProcessorEditor> ed (p.createEditor());
-            if (auto* e = dynamic_cast<swellthrow::Editor*> (ed.get())) e->setMoreOpen (s.more);
-            ed->setSize (s.width, s.width * 660 / 960);
-            check (ed->getWidth() == s.width, u ("taille de fenêtre ") + String (ed->getWidth()) + "x" + String (ed->getHeight()));
-            auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, s.width > 1000 ? 1.0f : 2.0f);
-            auto f = outDir.getChildFile (s.name);
-            f.deleteFile();
-            PNGImageFormat png;
-            if (auto os = std::unique_ptr<FileOutputStream> (f.createOutputStream())) png.writeImageToStream (img, *os);
-            check (f.existsAsFile(), String ("capture ") + s.name);
-        }
+            auto img = c.createComponentSnapshot (c.getLocalBounds(), true, 2.0f);
+            PNGImageFormat png; auto f = outDir.getChildFile (name); f.deleteFile();
+            FileOutputStream os (f); png.writeImageToStream (img, os);
+        };
+        snap (*ed, "ui.png");
+        setParam (p, ParamID::mode, 1.0f);
+        pump (p);
+        main->getView().refreshNow();
+        snap (*ed, "ui_delay.png");
+        main->getView().setMoreOpen (true);
+        MessageManager::getInstance()->runDispatchLoopUntil (50);
+        snap (*ed, "ui_more.png");
+        main->getView().setMoreOpen (false);
+        setParam (p, ParamID::mode, 2.0f);
+        pump (p);
+        main->getView().refreshNow();
+        main->getView().showSettings();
+        MessageManager::getInstance()->runDispatchLoopUntil (50);
+        snap (*ed, "ui_settings.png");
+        main->getView().showHelp();
+        MessageManager::getInstance()->runDispatchLoopUntil (50);
+        snap (*ed, "ui_help.png");
+
+        ThrowAudioProcessor pe;
+        pe.setPlayConfigDetails (2, 2, sr, 512);
+        pe.prepareToPlay (sr, 512);
+        std::unique_ptr<AudioProcessorEditor> ee (pe.createEditor());
+        ee->setBounds (0, 0, ee->getWidth(), ee->getHeight());
+        MessageManager::getInstance()->runDispatchLoopUntil (200);
+        snap (*ee, "ui_empty.png");
     }
 
     std::printf (ok ? "\nTout est bon.\n" : "\nDES CONTRÔLES ONT ÉCHOUÉ.\n");

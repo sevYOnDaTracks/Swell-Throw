@@ -1,121 +1,242 @@
 #pragma once
+
+#include <juce_audio_processors/juce_audio_processors.h>
 #include "PluginProcessor.h"
 
-namespace swellthrow
+// ============================================================ Thème (même famille que Swell Reverse et Swell Stutter)
+namespace SwellColours
 {
-namespace colours
-{
-inline const juce::Colour background { 0xff141113 }, hero { 0xff0e0c0d }, raised { 0xff221e21 },
-                          cream { 0xfff4eee6 }, muted { 0xff8f8781 }, accent { 0xfff2a65a };
+    const juce::Colour bg       { 0xff121214 };
+    const juce::Colour panel    { 0xff1b1b1f };
+    const juce::Colour track    { 0xff2a2a30 };
+    const juce::Colour text     { 0xffecebe8 };
+    const juce::Colour dim      { 0xff8e8c94 };
+    const juce::Colour label    { 0xffb9b7bf };
+    const juce::Colour rec      { 0xffe5484d };
+
+    juce::Colour accent();
+    void setAccent (juce::Colour);
+    struct Swatch { const char* name; juce::uint32 argb; };
+    const std::vector<Swatch>& swatches();
 }
 
-struct Fonts
-{
-    juce::Typeface::Ptr regular, semibold;
-    juce::Font ui (float height, bool bold = false) const;
-};
+namespace SwellSettings { juce::PropertiesFile& file(); }
 
-class LookAndFeel final : public juce::LookAndFeel_V4
+class SwellLookAndFeel : public juce::LookAndFeel_V4
 {
 public:
-    explicit LookAndFeel (const Fonts&);
-    void drawRotarySlider (juce::Graphics&, int x, int y, int w, int h, float pos, float start, float end, juce::Slider&) override;
-    void drawPopupMenuBackground (juce::Graphics&, int w, int h) override;
-    void drawPopupMenuItem (juce::Graphics&, const juce::Rectangle<int>&, bool isSeparator, bool isActive, bool isHighlighted, bool isTicked,
-                            bool hasSubMenu, const juce::String& text, const juce::String& shortcut, const juce::Drawable*, const juce::Colour*) override;
-    void getIdealPopupMenuItemSize (const juce::String& text, bool isSeparator, int standardHeight, int& w, int& h) override;
-    juce::Font getPopupMenuFont() override { return fonts.ui (14.5f); }
-private:
-    const Fonts& fonts;
+    SwellLookAndFeel();
+    void refreshColours();
+    void drawRotarySlider (juce::Graphics&, int x, int y, int w, int h, float pos,
+                           float startAngle, float endAngle, juce::Slider&) override;
+    void drawToggleButton (juce::Graphics&, juce::ToggleButton&, bool highlighted, bool down) override;
+    void drawButtonBackground (juce::Graphics&, juce::Button&, const juce::Colour&, bool highlighted, bool down) override;
+    void drawButtonText (juce::Graphics&, juce::TextButton&, bool highlighted, bool down) override;
+    juce::Font getTextButtonFont (juce::TextButton&, int) override;
+    void drawTooltip (juce::Graphics&, const juce::String&, int w, int h) override;
+    juce::Rectangle<int> getTooltipBounds (const juce::String&, juce::Point<int>, juce::Rectangle<int>) override;
+    juce::Font getPopupMenuFont() override;
 };
 
-// Le hero : la voix qui défile, le dernier mot en orange, puis le throw qui sonne dans le silence.
-class Scope final : public juce::Component, private juce::Timer
+// ============================================================ Zone principale : la voix mot par mot, et le clip rendu, glissable
+class ClipView : public juce::Component, public juce::SettableTooltipClient
 {
 public:
-    Scope (Processor&, const Fonts&);
-    void paint (juce::Graphics&) override;
-    void mouseMove (const juce::MouseEvent&) override;
-    void mouseExit (const juce::MouseEvent&) override { hoverMode = -1; repaint(); }
-    void mouseUp (const juce::MouseEvent&) override;
-private:
-    void timerCallback() override { repaint(); }
-    juce::Rectangle<float> modeBounds (int i) const;
-    juce::String caption (int state) const;
-    Processor& proc;
-    const Fonts& fonts;
-    juce::ParameterAttachment modeAttachment;
-    int hoverMode = -1;
-    float norm = -1.0f;
-};
-
-// Petit réglage texte de la ligne « Plus » : clic = menu (choix), glisser = valeur (dB).
-class InlineValue final : public juce::Component
-{
-public:
-    InlineValue (Processor&, const juce::String& paramId, const juce::String& label, const Fonts&);
+    void setInfo (const ThrowAudioProcessor::RenderInfo& i) { info = i; repaint(); }
+    void setHighlight (bool h) { highlight = h; repaint(); }
+    void setPlayhead (float p) { if (p != playhead) { playhead = p; repaint(); } }
+    bool hasClip() const { return info.file.existsAsFile(); }
+    void startDrag();
+    void setWordPlaying (bool p) { if (p != wordPlaying) { wordPlaying = p; repaint(); } }
     void paint (juce::Graphics&) override;
     void mouseDown (const juce::MouseEvent&) override;
     void mouseDrag (const juce::MouseEvent&) override;
     void mouseUp (const juce::MouseEvent&) override;
-    void mouseDoubleClick (const juce::MouseEvent&) override;
-    void mouseEnter (const juce::MouseEvent&) override { repaint(); }
-    void mouseExit (const juce::MouseEvent&) override { repaint(); }
-    int idealWidth() const;
+    void mouseMove (const juce::MouseEvent&) override;
+    void mouseExit (const juce::MouseEvent&) override;
+    std::function<void()> onClickEmpty, onDragStarted;
+    std::function<void (int)> onWordClicked;
+    juce::Rectangle<float> wordLane() const;   // bande du haut : toute la voix, mot par mot
+    juce::Rectangle<float> wordBox (int index) const;
 private:
-    juce::String valueText() const;
-    juce::RangedAudioParameter& param;
-    juce::String label;
-    const Fonts& fonts;
-    juce::ParameterAttachment attachment;
-    float dragStart = 0.0f;
-    bool dragging = false;
+    int wordAt (juce::Point<float>) const;
+    bool isThrown (int index) const;
+    ThrowAudioProcessor::RenderInfo info;
+    bool highlight = false, dragging = false, pressInLane = false, wordPlaying = false;
+    int hoverWord = -1;
+    float playhead = -1.0f;
 };
 
-class Editor final : public juce::AudioProcessorEditor, private juce::Timer
+// Reverb / Delay / Both : la rangée du haut, comme les salles de Swell Reverse.
+class ModeTabs : public juce::Component, public juce::SettableTooltipClient
 {
 public:
-    explicit Editor (Processor&);
-    ~Editor() override;
+    explicit ModeTabs (juce::RangedAudioParameter&);
+    void paint (juce::Graphics&) override;
+    void mouseMove (const juce::MouseEvent&) override;
+    void mouseExit (const juce::MouseEvent&) override { hover = -1; repaint(); }
+    void mouseUp (const juce::MouseEvent&) override;
+private:
+    juce::Rectangle<float> tab (int i) const;
+    juce::ParameterAttachment attachment;
+    int current = 2, hover = -1;
+};
+
+class ActionButton : public juce::TextButton
+{
+public:
+    enum class Icon { record, play, drag };
+    ActionButton (const juce::String& name, Icon i) : juce::TextButton (name), icon (i) {}
+    void paintButton (juce::Graphics&, bool highlighted, bool down) override;
+    void setPrimary (bool p) { primary = p; repaint(); }
+    void setRecording (bool r) { if (r != recording) { recording = r; repaint(); } }
+    void mouseDown (const juce::MouseEvent&) override;
+    void mouseDrag (const juce::MouseEvent&) override;
+    std::function<void()> onDragOut;
+private:
+    Icon icon;
+    bool primary = false, recording = false, dragStarted = false;
+};
+
+class OverlayPanel : public juce::Component
+{
+public:
+    explicit OverlayPanel (const juce::String& title);
     void paint (juce::Graphics&) override;
     void resized() override;
-    void mouseUp (const juce::MouseEvent&) override;
-    void mouseMove (const juce::MouseEvent&) override;
-    void setMoreOpen (bool open); // aussi utilisé par les captures de test
+    void mouseDown (const juce::MouseEvent&) override;
+    std::function<void()> onClose;
+    void setCardHeight (int h) { cardHeight = h; }
+protected:
+    juce::Rectangle<int> getContentArea() const { return content; }
+    virtual void layoutContent (juce::Rectangle<int>) {}
+private:
+    juce::String title;
+    juce::TextButton closeButton { "Close" };
+    juce::Rectangle<int> card, content;
+    int cardHeight = 0;
+};
+
+class HelpOverlay : public OverlayPanel
+{
+public:
+    HelpOverlay();
+protected:
+    void layoutContent (juce::Rectangle<int> a) override { text.setBounds (a); }
+private:
+    juce::TextEditor text;
+};
+
+class SettingsOverlay : public OverlayPanel
+{
+public:
+    SettingsOverlay();
+    void paint (juce::Graphics&) override;
+    std::function<void (juce::Colour)> onAccent;
+    std::function<void (float)> onScale;
+    std::function<void (bool)> onTooltips;
+    void setCurrent (juce::Colour accent, float scale, bool tooltips);
+protected:
+    void layoutContent (juce::Rectangle<int>) override;
+private:
+    juce::OwnedArray<juce::TextButton> swatchButtons, scaleButtons;
+    juce::ToggleButton tooltipToggle { "Show tooltips" };
+    juce::Rectangle<int> colourLabel, scaleLabel;
+    juce::Colour currentAccent;
+    float currentScale = 1.0f;
+};
+
+// ============================================================ Vue principale (taille de référence 640x520)
+class ThrowMainView : public juce::Component,
+                      public juce::DragAndDropContainer,
+                      public juce::FileDragAndDropTarget,
+                      private juce::Timer
+{
+public:
+    static constexpr int designW = 640, designH = 520;
+
+    ThrowMainView (ThrowAudioProcessor&, SwellLookAndFeel&);
+    ~ThrowMainView() override;
+    void paint (juce::Graphics&) override;
+    void resized() override;
+
+    bool isInterestedInFileDrag (const juce::StringArray& files) override;
+    void fileDragEnter (const juce::StringArray&, int, int) override { clip.setHighlight (true); }
+    void fileDragExit (const juce::StringArray&) override              { clip.setHighlight (false); }
+    void filesDropped (const juce::StringArray& files, int, int) override;
+
+    std::function<void (float)> onScaleChange;
+    std::function<void (bool)>  onTooltipsChange;
+
+    void showHelp();
+    void showSettings();
+    void setMoreOpen (bool open);
+    void refreshNow() { timerCallback(); }
 
 private:
     struct Knob
     {
-        juce::String id;
-        bool big = false;
-        std::unique_ptr<juce::Slider> slider;
+        juce::Slider slider;
+        juce::Label  label;
         std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> attachment;
     };
-    void timerCallback() override;
-    // L'interface est dessinée en 960 x 660 puis mise à l'échelle de la fenêtre.
-    juce::Rectangle<int> toScreen (juce::Rectangle<float> r) const { return (r * scale).getSmallestIntegerContainer(); }
-    juce::String labelFor (const Knob&) const;
-    juce::String valueText (const Knob&) const;
-    void layoutMore();
-    void showPresetMenu();
-    void showMoreMenu();
-    void stepPreset (int delta);
-    int mode() const;
-    juce::Rectangle<float> pillBounds() const { return { 280.0f, 17.0f, 400.0f, 42.0f }; }
-    juce::Rectangle<float> gearBounds() const { return { 900.0f, 22.0f, 36.0f, 32.0f }; }
-    juce::Rectangle<float> plusBounds() const { return { 28.0f, 620.0f, 70.0f, 24.0f }; }
 
-    Processor& proc;
-    Fonts fonts;
-    LookAndFeel look;
-    juce::Image logo;
-    Scope scope;
-    std::vector<Knob> knobs;
-    InlineValue trigger, reverse, stereo, output;
-    swell::LicenceBadge badge;
+    void timerCallback() override;
+    void setupKnob (Knob&, const juce::String& paramId, const juce::String& name, const juce::String& tip);
+    void updateForMode();
+    void showMainMenu();
+    void showPresetMenu();
+    void askPresetName();
+    void refreshPresetLabel();
+    void chooseFile();
+    void applyAccent (juce::Colour c);
+
+    ThrowAudioProcessor& proc;
+    SwellLookAndFeel& lnf;
+    juce::Image logoS;
+
+    Knob size, time, decay, tone, mix, duck, gap, width, rise, output;
+    std::array<Knob*, 5> mainKnobs { &size, &time, &decay, &tone, &mix };
+    std::array<Knob*, 5> moreKnobs { &duck, &gap, &width, &rise, &output };
     bool moreOpen = false;
-    float scale = 1.0f;
-    int hover = 0; // 1 = flèche gauche, 2 = pastille, 3 = flèche droite, 4 = roue, 5 = Plus
     int shownMode = -1;
+
+    ModeTabs modeTabs;
+    juce::ToggleButton throwOnlyButton { "Throw only" };
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> throwOnlyAttachment;
+    juce::ToggleButton moreButton { "More" };
+    juce::TextButton menuButton;
+    juce::TextButton presetButton;
+    juce::String presetLabel;
+
+    ClipView clip;
+    ActionButton captureButton { "Capture", ActionButton::Icon::record };
+    ActionButton playButton    { "Preview", ActionButton::Icon::play };
+    ActionButton dragButton    { "Drag to playlist", ActionButton::Icon::drag };
+    std::unique_ptr<juce::FileChooser> chooser;
+
+    std::unique_ptr<HelpOverlay> help;
+    std::unique_ptr<SettingsOverlay> settings;
+    int lastRenderVersion = -1, blink = 0;
+    double lastBpm = 0.0;
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ThrowMainView)
 };
-} // namespace swellthrow
+
+class ThrowAudioProcessorEditor : public juce::AudioProcessorEditor
+{
+public:
+    explicit ThrowAudioProcessorEditor (ThrowAudioProcessor&);
+    ~ThrowAudioProcessorEditor() override;
+    void resized() override;
+    void setUIScale (float s);
+    ThrowMainView& getView() { return view; }
+
+private:
+    SwellLookAndFeel lnf;
+    ThrowMainView view;
+    std::unique_ptr<juce::TooltipWindow> tooltipWindow;
+    void setTooltipsEnabled (bool b);
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ThrowAudioProcessorEditor)
+};
