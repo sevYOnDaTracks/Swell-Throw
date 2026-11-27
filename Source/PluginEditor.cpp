@@ -699,6 +699,8 @@ ThrowMainView::ThrowMainView (ThrowAudioProcessor& p, SwellLookAndFeel& l)
     setupKnob (decay,  ParamID::decay,  "Decay",  "How long the throw rings (reverb), or how many echoes (delay).");
     setupKnob (tone,   ParamID::tone,   "Tone",   "Darker or brighter throw.");
     setupKnob (mix,    ParamID::mix,    "Mix",    "Level of the throw. The dry vocal always stays at 100 %.");
+    setupKnob (delayMix,  ParamID::delayMix,  "Delay mix",  "Both: level of the echoes.");
+    setupKnob (reverbMix, ParamID::reverbMix, "Reverb mix", "Both: level of the reverb the echoes go into.");
     setupKnob (duck,   ParamID::duck,   "Duck",   "The throw steps back while the vocal sings again, and blooms in the gaps.");
     setupKnob (gap,    ParamID::gap,    "Gap",    "Silence that ends a phrase. Shorter: more phrases, so more throws.");
     setupKnob (width,  ParamID::width,  "Width",  "Mono to wide. In delay, the echoes bounce left and right.");
@@ -788,14 +790,47 @@ void ThrowMainView::updateForMode()
                      : String (ThrowEngine::reverbSeconds ((float) v), 1) + " s";
     };
     decay.slider.updateText();
+    layoutKnobs();
+}
+
+std::vector<ThrowMainView::Knob*> ThrowMainView::mainKnobs() const
+{
+    auto* self = const_cast<ThrowMainView*> (this);
+    if (proc.getMode() == ThrowEngine::bothMode)
+        return { &self->size, &self->time, &self->decay, &self->tone, &self->delayMix, &self->reverbMix };
+    return { &self->size, &self->time, &self->decay, &self->tone, &self->mix };
+}
+
+std::vector<ThrowMainView::Knob*> ThrowMainView::allKnobs()
+{
+    return { &size, &time, &decay, &tone, &mix, &delayMix, &reverbMix, &duck, &gap, &width, &rise, &output };
 }
 
 void ThrowMainView::setMoreOpen (bool open)
 {
     moreOpen = open;
     moreButton.setToggleState (open, dontSendNotification);
-    for (auto* k : mainKnobs) { k->slider.setVisible (! open); k->label.setVisible (! open); }
-    for (auto* k : moreKnobs) { k->slider.setVisible (open); k->label.setVisible (open); }
+    layoutKnobs();
+}
+
+// La rangée de potards : 5 (ou 6 en Both) répartis sur la largeur ; les autres sont cachés.
+void ThrowMainView::layoutKnobs()
+{
+    for (auto* k : allKnobs()) { k->slider.setVisible (false); k->label.setVisible (false); }
+    std::vector<Knob*> row;
+    if (moreOpen) row.assign (moreKnobs.begin(), moreKnobs.end());
+    else row = mainKnobs();
+    if (knobArea.isEmpty()) return;
+    const int cw = knobArea.getWidth() / (int) row.size();
+    auto area = knobArea;
+    for (auto* k : row)
+    {
+        auto cell = area.removeFromLeft (cw);
+        k->label.setBounds (cell.removeFromTop (18));
+        k->slider.setBounds (cell.withSizeKeepingCentre (cw, jmin (cell.getHeight(), 92)));
+        k->slider.setVisible (true);
+        k->label.setVisible (true);
+    }
 }
 
 void ThrowMainView::showMainMenu()
@@ -1043,18 +1078,8 @@ void ThrowMainView::resized()
     moreButton.setBounds (footer.removeFromLeft (90).withSizeKeepingCentre (90, 24));
 
     area.removeFromTop (14);
-    const int cw = area.getWidth() / 5;
-    auto place = [&] (Knob& k, Rectangle<int> cell)
-    {
-        k.label.setBounds (cell.removeFromTop (18));
-        k.slider.setBounds (cell.withSizeKeepingCentre (cw, jmin (cell.getHeight(), 92)));
-    };
-    auto row = area;
-    for (auto* k : mainKnobs)
-        place (*k, row.removeFromLeft (cw));
-    row = area;
-    for (auto* k : moreKnobs)
-        place (*k, row.removeFromLeft (cw));
+    knobArea = area;
+    layoutKnobs();
 
     if (help != nullptr)     help->setBounds (getLocalBounds());
     if (settings != nullptr) settings->setBounds (getLocalBounds());

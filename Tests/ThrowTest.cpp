@@ -159,6 +159,21 @@ int main (int argc, char** argv)
         writeWav (outDir.getChildFile ("05_both.wav"), ThrowEngine::render (voice, sr, s).clip, sr);
     }
 
+    std::printf ("[4b] Both : Delay mix et Reverb mix séparés\n");
+    {
+        auto s = base; s.mode = ThrowEngine::bothMode; s.time = 3; s.bpm = 120.0; s.decay = 0.5f;
+        auto wetFor = [&] (float d, float r) { auto t = s; t.delayMix = d; t.reverbMix = r; return wetOf (ThrowEngine::render (voice, sr, t), voice); };
+        const int w0 = words[(size_t) ThrowEngine::defaultThrows (words).front()].start;
+        // 1er écho (500 ms après le mot) : il vient du delay ; la nappe entre les échos vient de la reverb
+        const int echo = w0 + (int) (0.5 * sr), between = w0 + (int) (0.80 * sr);
+        const auto full = wetFor (1.0f, 1.0f), noDelay = wetFor (0.0f, 1.0f), noReverb = wetFor (1.0f, 0.0f), none = wetFor (0.0f, 0.0f);
+        const float eFull = rmsDb (full, echo, (int) (0.1 * sr)), eNoDelay = rmsDb (noDelay, echo, (int) (0.1 * sr));
+        const float bFull = rmsDb (full, between, (int) (0.15 * sr)), bNoReverb = rmsDb (noReverb, between, (int) (0.15 * sr));
+        check (eNoDelay < eFull - 6.0f, String::fromUTF8 ("Delay mix à 0 : l'écho baisse (") + String (eFull, 1) + " -> " + String (eNoDelay, 1) + " dB)");
+        check (bNoReverb < bFull - 6.0f, String::fromUTF8 ("Reverb mix à 0 : la nappe entre les échos baisse (") + String (bFull, 1) + " -> " + String (bNoReverb, 1) + " dB)");
+        check (none.getMagnitude (0, none.getNumSamples()) < 1.0e-5f, String::fromUTF8 ("les deux à 0 : plus de throw du tout"));
+    }
+
     std::printf ("[5] mots choisis\n");
     {
         auto s = base; s.customWords = true; s.words = { 0 };

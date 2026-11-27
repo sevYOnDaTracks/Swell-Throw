@@ -313,11 +313,14 @@ struct Chain
     Reverb reverb;
     TempoDelay delay;
     int mode = bothMode;
-    float delaySamples = 0, feedback = 0, lpCoef = 0;
+    float delaySamples = 0, feedback = 0, lpCoef = 0, dGain = 0.75f, rGain = 1.0f;
 
     void prepare (double sr, const Settings& s)
     {
         mode = s.mode;
+        // en Both, le delay et la reverb ont chacun leur niveau ; sinon, Mix règle le tout plus loin
+        dGain = mode == bothMode ? s.delayMix : 1.0f;
+        rGain = mode == bothMode ? s.reverbMix : 1.0f;
         reverb.prepare (sr);
         reverb.setParams (s.size, reverbSeconds (s.decay), s.tone);
         delaySamples = (float) (timeBeats (s.time) * 60.0 / jlimit (40.0, 300.0, s.bpm) * sr);
@@ -333,7 +336,7 @@ struct Chain
         else if (mode == bothMode) reverb.process (0.3f * inL + 0.8f * dL, 0.3f * inR + 0.8f * dR, rL, rR);
         if (mode == reverbMode) { outL = rL; outR = rR; }
         else if (mode == delayMode) { outL = dL; outR = dR; }
-        else { outL = 0.75f * dL + rL; outR = 0.75f * dR + rR; }
+        else { outL = dGain * dL + rGain * rL; outR = dGain * dR + rGain * rR; }
     }
 };
 
@@ -460,7 +463,7 @@ Result render (const AudioBuffer<float>& source, double sr, const Settings& s)
             const float mid = 0.5f * (L + R), side = 0.5f * (L - R) * (0.15f + 1.1f * s.width);
             L = mid + side;
             R = mid - side;
-            float g = s.mix;
+            float g = s.mode == bothMode ? 1.0f : s.mix;
             if (s.duck > 0.0f)
             {
                 const int si = i - r.preroll;

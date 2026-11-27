@@ -25,6 +25,7 @@ VST3 · AU · Standalone — macOS universel (Apple Silicon + Intel) et Windows 
 | Decay / Repeats | durée de la queue (0,8 à 8 s), ou nombre d'échos (1 à 8) en Delay |
 | Tone | throw plus sombre ou plus brillant |
 | Mix | niveau du throw ; la voix sèche reste à 100 % |
+| Delay mix / Reverb mix | en Both, à la place de Mix : le niveau des échos et celui de la reverb, chacun de son côté |
 | More → Duck | le throw s'efface quand la voix reprend, et fleurit dans les silences |
 | More → Gap | silence qui termine une phrase (120 ms à 1 s) |
 | More → Width | mono ↔ large ; en Delay, les échos rebondissent gauche / droite |

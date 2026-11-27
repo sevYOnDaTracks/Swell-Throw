@@ -16,6 +16,8 @@ ThrowAudioProcessor::ThrowAudioProcessor()
     pDecay  = apvts.getRawParameterValue (ParamID::decay);
     pTone   = apvts.getRawParameterValue (ParamID::tone);
     pMix    = apvts.getRawParameterValue (ParamID::mix);
+    pDelayMix  = apvts.getRawParameterValue (ParamID::delayMix);
+    pReverbMix = apvts.getRawParameterValue (ParamID::reverbMix);
     pDuck   = apvts.getRawParameterValue (ParamID::duck);
     pGap    = apvts.getRawParameterValue (ParamID::gap);
     pWidth  = apvts.getRawParameterValue (ParamID::width);
@@ -48,6 +50,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout ThrowAudioProcessor::createL
     p.push_back (unit (ParamID::decay, "Decay", 0.55f, [] (float v, int) { return String (ThrowEngine::reverbSeconds (v), 1) + " s"; }));
     p.push_back (unit (ParamID::tone, "Tone", 0.55f, pct));
     p.push_back (unit (ParamID::mix, "Mix", 0.7f, pct));
+    p.push_back (unit (ParamID::delayMix, "Delay mix", 0.55f, pct));
+    p.push_back (unit (ParamID::reverbMix, "Reverb mix", 0.7f, pct));
     p.push_back (unit (ParamID::duck, "Duck", 0.0f, [] (float v, int) { return v < 0.005f ? String ("Off") : String (roundToInt (v * 100)) + " %"; }));
     p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { ParamID::gap, 1 }, "Gap", NormalisableRange<float> (120.0f, 1000.0f, 1.0f), 300.0f,
         AudioParameterFloatAttributes().withStringFromValueFunction ([] (float v, int) { return String (roundToInt (v)) + " ms"; })));
@@ -111,7 +115,7 @@ juce::String ThrowAudioProcessor::renderKey() const
 {
     const auto s = currentSettings();
     juce::String k;
-    k << s.mode << "|" << s.size << "|" << s.time << "|" << s.decay << "|" << s.tone << "|" << s.mix << "|" << s.duck << "|"
+    k << s.mode << "|" << s.size << "|" << s.time << "|" << s.decay << "|" << s.tone << "|" << s.mix << "|" << s.delayMix << "|" << s.reverbMix << "|" << s.duck << "|"
       << s.gapMs << "|" << s.width << "|" << s.rise << "|" << (int) s.throwOnly << "|" << s.gainDb << "|"
       << juce::roundToInt (s.bpm * 10) << "|" << (int) s.customWords << ":";
     for (int w : s.words) k << w << ",";
@@ -128,6 +132,8 @@ ThrowEngine::Settings ThrowAudioProcessor::currentSettings() const
     s.decay  = pDecay->load();
     s.tone   = pTone->load();
     s.mix    = pMix->load();
+    s.delayMix  = pDelayMix->load();
+    s.reverbMix = pReverbMix->load();
     s.duck   = pDuck->load();
     s.gapMs  = pGap->load();
     s.width  = pWidth->load();
@@ -586,8 +592,8 @@ namespace
             { "Trap 1/4",         { { ParamID::mode, 1 }, { ParamID::time, 3 }, { ParamID::decay, 0.5f }, { ParamID::tone, 0.45f }, { ParamID::duck, 0.5f } } },
             { "Small room",       { { ParamID::mode, 0 }, { ParamID::size, 0.2f }, { ParamID::decay, 0.25f }, { ParamID::mix, 0.55f } } },
             { "Ghost rise",       { { ParamID::mode, 0 }, { ParamID::size, 0.95f }, { ParamID::decay, 0.85f }, { ParamID::tone, 0.4f }, { ParamID::rise, 2 }, { ParamID::mix, 0.8f } } },
-            { "Dark cathedral",   { { ParamID::mode, 2 }, { ParamID::size, 0.98f }, { ParamID::decay, 1.0f }, { ParamID::tone, 0.25f }, { ParamID::mix, 0.75f } } },
-            { "Ducked hook",      { { ParamID::mode, 2 }, { ParamID::time, 1 }, { ParamID::decay, 0.55f }, { ParamID::duck, 0.8f }, { ParamID::mix, 0.8f } } },
+            { "Dark cathedral",   { { ParamID::mode, 2 }, { ParamID::size, 0.98f }, { ParamID::decay, 1.0f }, { ParamID::tone, 0.25f }, { ParamID::delayMix, 0.56f }, { ParamID::reverbMix, 0.75f } } },
+            { "Ducked hook",      { { ParamID::mode, 2 }, { ParamID::time, 1 }, { ParamID::decay, 0.55f }, { ParamID::duck, 0.8f }, { ParamID::delayMix, 0.6f }, { ParamID::reverbMix, 0.8f } } },
         };
         return list;
     }
@@ -595,7 +601,7 @@ namespace
 
 const juce::StringArray& ThrowAudioProcessor::presetParamIds()
 {
-    static const juce::StringArray ids { ParamID::mode, ParamID::size, ParamID::time, ParamID::decay, ParamID::tone, ParamID::mix,
+    static const juce::StringArray ids { ParamID::mode, ParamID::size, ParamID::time, ParamID::decay, ParamID::tone, ParamID::mix, ParamID::delayMix, ParamID::reverbMix,
                                          ParamID::duck, ParamID::gap, ParamID::width, ParamID::rise, ParamID::output, ParamID::throwOnly };
     return ids;
 }

@@ -21,6 +21,8 @@ namespace ThrowEngine
         float  tone   = 0.55f;   // 0..1 : sombre ↔ brillant
         float  duck   = 0.0f;    // 0..1 : le throw s'efface quand la voix reprend
         float  mix    = 0.7f;    // 0..1 : niveau du throw (la voix sèche reste à 100 %)
+        float  delayMix  = 0.55f;// 0..1 : en Both, niveau du delay
+        float  reverbMix = 0.7f; // 0..1 : en Both, niveau de la reverb (Mix ne sert pas en Both)
         float  gapMs  = 300.0f;  // silence qui sépare deux phrases
         float  width  = 0.8f;    // 0..1 : mono ↔ large (ping-pong en delay)
         int    rise   = riseOff; // reverse : le throw monte avant le mot

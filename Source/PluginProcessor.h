@@ -13,6 +13,8 @@ namespace ParamID
     static constexpr const char* decay  = "decay";
     static constexpr const char* tone   = "tone";
     static constexpr const char* mix    = "mix";
+    static constexpr const char* delayMix  = "delaymix";
+    static constexpr const char* reverbMix = "reverbmix";
     static constexpr const char* duck   = "duck";
     static constexpr const char* gap    = "gap";
     static constexpr const char* width  = "width";
@@ -140,6 +142,8 @@ private:
     std::atomic<float>* pDecay = nullptr;
     std::atomic<float>* pTone = nullptr;
     std::atomic<float>* pMix = nullptr;
+    std::atomic<float>* pDelayMix = nullptr;
+    std::atomic<float>* pReverbMix = nullptr;
     std::atomic<float>* pDuck = nullptr;
     std::atomic<float>* pGap = nullptr;
     std::atomic<float>* pWidth = nullptr;

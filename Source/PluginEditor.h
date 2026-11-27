@@ -183,6 +183,7 @@ private:
 
     void timerCallback() override;
     void setupKnob (Knob&, const juce::String& paramId, const juce::String& name, const juce::String& tip);
+    std::vector<Knob*> allKnobs();
     void updateForMode();
     void showMainMenu();
     void showPresetMenu();
@@ -195,8 +196,10 @@ private:
     SwellLookAndFeel& lnf;
     juce::Image logoS;
 
-    Knob size, time, decay, tone, mix, duck, gap, width, rise, output;
-    std::array<Knob*, 5> mainKnobs { &size, &time, &decay, &tone, &mix };
+    Knob size, time, decay, tone, mix, delayMix, reverbMix, duck, gap, width, rise, output;
+    std::vector<Knob*> mainKnobs() const;   // en Both : Delay mix et Reverb mix à la place de Mix
+    void layoutKnobs();
+    juce::Rectangle<int> knobArea;
     std::array<Knob*, 5> moreKnobs { &duck, &gap, &width, &rise, &output };
     bool moreOpen = false;
     int shownMode = -1;
