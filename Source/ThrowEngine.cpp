@@ -1,4 +1,5 @@
 #include "ThrowEngine.h"
+#include "SwellLang.h"
 
 namespace ThrowEngine
 {
@@ -33,7 +34,13 @@ const StringArray& timeNames()
 double timeBeats (int i) { static constexpr double b[] { 0.25, 0.5, 0.75, 1.0, 1.5, 2.0 }; return b[jlimit (0, 5, i)]; }
 float reverbSeconds (float decay) { return 0.8f + 7.2f * decay; }
 int repeatsFor (float decay) { return 1 + roundToInt (decay * 7.0f); }
-String roomName (float size) { return size < 0.3f ? "Room" : size < 0.55f ? "Studio" : size < 0.8f ? "Hall" : "Cathedral"; }
+String roomName (float size)
+{
+    return size < 0.3f  ? swell::tr ("Room", "Pièce", "Sala")
+         : size < 0.55f ? swell::tr ("Studio", "Studio", "Estudio")
+         : size < 0.8f  ? swell::tr ("Hall", "Salle", "Auditorio")
+                        : swell::tr ("Cathedral", "Cathédrale", "Catedral");
+}
 
 // ------------------------------------------------------------------ reverb
 

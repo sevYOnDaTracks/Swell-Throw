@@ -3,7 +3,7 @@
 
 using namespace juce;
 
-static String fr (const char* utf8) { return String (CharPointer_UTF8 (utf8)); }
+using swell::tr;
 
 // ============================================================ Thème
 namespace
@@ -17,9 +17,9 @@ void   SwellColours::setAccent (Colour c) { gAccent = c; }
 const std::vector<SwellColours::Swatch>& SwellColours::swatches()
 {
     static const std::vector<Swatch> s {
-        { "Orange",  0xffff7a3d }, { "Red",     0xffef4444 }, { "Pink",    0xffec4899 },
-        { "Purple",  0xff8b5cf6 }, { "Blue",    0xff3b82f6 }, { "Cyan",    0xff22d3ee },
-        { "Green",   0xff22c55e }, { "Gold",    0xfff5b301 }, { "White",   0xffe8e6e1 },
+        { "Orange", "Orange", "Naranja", 0xffff7a3d }, { "Red",    "Rouge",  "Rojo",    0xffef4444 }, { "Pink",  "Rose",  "Rosa",   0xffec4899 },
+        { "Purple", "Violet", "Morado",  0xff8b5cf6 }, { "Blue",   "Bleu",   "Azul",    0xff3b82f6 }, { "Cyan",  "Cyan",  "Cian",   0xff22d3ee },
+        { "Green",  "Vert",   "Verde",   0xff22c55e }, { "Gold",   "Or",     "Dorado",  0xfff5b301 }, { "White", "Blanc", "Blanco", 0xffe8e6e1 },
     };
     return s;
 }
@@ -248,7 +248,7 @@ void ActionButton::paintButton (Graphics& g, bool highlighted, bool down)
             break;
         case Icon::play:
             g.setColour (ink.withMultipliedAlpha (alpha));
-            if (getButtonText() == "Stop")
+            if (showsStop)
                 g.fillRoundedRectangle (icon.reduced (2.0f), 1.5f);
             else
             {
@@ -324,7 +324,7 @@ void OverlayPanel::resized()
     layoutContent (content);
 }
 
-HelpOverlay::HelpOverlay() : OverlayPanel ("How it works")
+HelpOverlay::HelpOverlay() : OverlayPanel (tr ("How it works", "Mode d'emploi", "Cómo funciona"))
 {
     text.setMultiLine (true, true);
     text.setReadOnly (true);
@@ -333,7 +333,7 @@ HelpOverlay::HelpOverlay() : OverlayPanel ("How it works")
     text.setColour (TextEditor::backgroundColourId, SwellColours::panel);
     text.setColour (TextEditor::outlineColourId, Colours::transparentBlack);
     text.setBorder (BorderSize<int> (0));
-    const String help = fr (
+    const String help = tr (
         "Swell Throw sends the last word of each phrase into a big reverb or a tempo delay. No automation.\n\n"
         "Make a clip\n"
         "Press Capture, then play your vocal in your DAW. Capture stops with playback.\n"
@@ -354,7 +354,51 @@ HelpOverlay::HelpOverlay() : OverlayPanel ("How it works")
         "Throw only: the clip holds the throw alone, for its own track under the vocal.\n\n"
         "Tips\n"
         "Every knob change makes a new clip by itself. Preview to listen.\n"
-        "Double-click a knob to reset it. Clips are saved in Music/Swell Throw.");
+        "Double-click a knob to reset it. Clips are saved in Music/Swell Throw.",
+
+        "Swell Throw envoie le dernier mot de chaque phrase dans une grande reverb ou un delay calé sur le tempo. Sans automation.\n\n"
+        "Créer un clip\n"
+        "Appuie sur Capturer, puis lance ta voix dans ton DAW. La capture s'arrête avec la lecture.\n"
+        "Tu peux aussi déposer un sample de voix sur la grande zone, ou cliquer dessus pour en charger un.\n"
+        "Swell trouve chaque phrase et envoie son dernier mot dans le throw. Le reste de la voix reste sec.\n"
+        "Un autre mot ? Clique-le dans la bande au-dessus du clip : il rejoint le throw (clique encore pour le retirer).\n"
+        "Glisse le clip dans ta playlist, à la place de ta voix. C'est fait.\n\n"
+        "Reverb, Delay, Les deux\n"
+        "Reverb : le mot s'ouvre dans une salle. Delay : le mot se répète en rythme. Les deux : les échos partent dans la reverb.\n\n"
+        "Boutons\n"
+        "Taille : taille de la salle (reverb). Temps : durée du delay calée sur ton tempo (D = pointé).\n"
+        "Decay : durée du throw, ou nombre d'échos en Delay.\n"
+        "Timbre : plus sombre ou plus brillant. Mix : niveau du throw (la voix sèche reste à 100 %).\n\n"
+        "Plus\n"
+        "Ducking : le throw s'efface quand la voix reprend. Pause : le silence qui termine une phrase.\n"
+        "Largeur : de mono à large. Montée : le throw monte vers le mot, comme une reverb inversée.\n"
+        "Avec Montée, le clip peut commencer quelques temps plus tôt : la ligne d'état t'indique combien.\n"
+        "Throw seul : le clip ne contient que le throw, pour sa propre piste sous la voix.\n\n"
+        "Astuces\n"
+        "Chaque réglage crée tout seul un nouveau clip. Écoute-le avec Écouter.\n"
+        "Double-clic sur un bouton pour le remettre à zéro. Les clips sont enregistrés dans Musique/Swell Throw.",
+
+        "Swell Throw envía la última palabra de cada frase a una gran reverb o a un delay a tempo. Sin automatización.\n\n"
+        "Crear un clip\n"
+        "Pulsa Capturar y reproduce tu voz en tu DAW. La captura se detiene con la reproducción.\n"
+        "También puedes soltar un sample de voz en la zona grande, o hacer clic en ella para cargar uno.\n"
+        "Swell encuentra cada frase y lanza su última palabra. El resto de la voz queda seco.\n"
+        "¿Otra palabra? Haz clic en ella en la banda sobre el clip: se une al throw (vuelve a hacer clic para quitarla).\n"
+        "Arrastra el clip a tu playlist, en lugar de tu voz. Listo.\n\n"
+        "Reverb, Delay, Ambos\n"
+        "Reverb: la palabra se abre en una sala. Delay: la palabra se repite a tempo. Ambos: los ecos van a la reverb.\n\n"
+        "Perillas\n"
+        "Tamaño: tamaño de la sala (reverb). Tiempo: tiempo de delay ajustado a tu tempo (D = con puntillo).\n"
+        "Decay: cuánto dura el throw, o cuántos ecos en Delay.\n"
+        "Tono: más oscuro o más brillante. Mezcla: nivel del throw (la voz seca queda al 100 %).\n\n"
+        "Más\n"
+        "Ducking: el throw se aparta cuando la voz vuelve a cantar. Pausa: el silencio que cierra una frase.\n"
+        "Anchura: de mono a ancho. Subida: el throw sube hacia la palabra, como una reverb invertida.\n"
+        "Con Subida, el clip puede empezar unos tiempos antes: la línea de estado te dice cuántos.\n"
+        "Solo throw: el clip contiene solo el throw, para su propia pista bajo la voz.\n\n"
+        "Consejos\n"
+        "Cada cambio de perilla crea un nuevo clip por sí solo. Escúchalo con Escuchar.\n"
+        "Doble clic en una perilla para restablecerla. Los clips se guardan en Música/Swell Throw.");
     for (auto& line : StringArray::fromLines (help))
     {
         const bool heading = line.isNotEmpty() && line.length() < 18 && ! line.containsChar ('.');
@@ -366,14 +410,14 @@ HelpOverlay::HelpOverlay() : OverlayPanel ("How it works")
     addAndMakeVisible (text);
 }
 
-SettingsOverlay::SettingsOverlay() : OverlayPanel ("Settings")
+SettingsOverlay::SettingsOverlay() : OverlayPanel (tr ("Settings", "Réglages", "Ajustes"))
 {
     setCardHeight (330);
     for (auto& s : SwellColours::swatches())
     {
         auto* b = swatchButtons.add (new TextButton());
         const Colour c (s.argb);
-        b->setTooltip (fr (s.name));
+        b->setTooltip (tr (s.en, s.fr, s.es));
         b->setColour (TextButton::buttonColourId, c);
         b->onClick = [this, c] { currentAccent = c; if (onAccent) onAccent (c); repaint(); };
         addAndMakeVisible (b);
@@ -424,8 +468,8 @@ void SettingsOverlay::paint (Graphics& g)
     OverlayPanel::paint (g);
     g.setColour (SwellColours::dim);
     g.setFont (FontOptions (13.0f));
-    g.drawText ("Colour", colourLabel, Justification::centredLeft);
-    g.drawText ("Window size", scaleLabel, Justification::centredLeft);
+    g.drawText (tr ("Colour", "Couleur", "Color"), colourLabel, Justification::centredLeft);
+    g.drawText (tr ("Window size", "Taille de la fenêtre", "Tamaño de la ventana"), scaleLabel, Justification::centredLeft);
 
     // repère de la sélection courante
     g.setColour (SwellColours::text);
@@ -439,7 +483,7 @@ void SettingsOverlay::paint (Graphics& g)
     g.setColour (SwellColours::dim);
     g.setFont (FontOptions (12.0f));
     auto bottom = getContentArea().removeFromBottom (36);
-    g.drawText ("Swell Throw  v" + String (SWELL_VERSION) + fr ("  ·  by @sevyondatracks"), bottom, Justification::centredLeft);
+    g.drawText ("Swell Throw  v" + String (SWELL_VERSION) + tr ("  ·  by @sevyondatracks", "  ·  par @sevyondatracks", "  ·  por @sevyondatracks"), bottom, Justification::centredLeft);
 }
 
 // ============================================================ Zone du clip
@@ -541,11 +585,12 @@ void ClipView::paint (Graphics& g)
     {
         g.setColour (SwellColours::text);
         g.setFont (FontOptions (15.0f));
-        g.drawText ("Capture a vocal", r.withTrimmedBottom (r.getHeight() * 0.5f - 2.0f).withTrimmedTop (r.getHeight() * 0.5f - 22.0f),
+        g.drawText (tr ("Capture a vocal", "Capture une voix", "Captura una voz"), r.withTrimmedBottom (r.getHeight() * 0.5f - 2.0f).withTrimmedTop (r.getHeight() * 0.5f - 22.0f),
                     Justification::centred);
         g.setColour (SwellColours::dim);
         g.setFont (FontOptions (13.0f));
-        g.drawText ("or drop a sample here, or click to load one", r.withTrimmedTop (r.getHeight() * 0.5f + 2.0f).withHeight (20.0f),
+        g.drawText (tr ("or drop a sample here, or click to load one", "ou dépose un sample ici, ou clique pour en charger un",
+                        "o suelta un sample aquí, o haz clic para cargar uno"), r.withTrimmedTop (r.getHeight() * 0.5f + 2.0f).withHeight (20.0f),
                     Justification::centred);
     }
 
@@ -553,7 +598,7 @@ void ClipView::paint (Graphics& g)
     {
         g.setColour (SwellColours::dim);
         g.setFont (FontOptions (12.0f));
-        g.drawText (info.busy ? fr ("Rendering…") : info.status, r.reduced (14.0f, 7.0f).removeFromBottom (16.0f),
+        g.drawText (info.busy ? tr ("Rendering…", "Rendu en cours…", "Renderizando…") : info.status, r.reduced (14.0f, 7.0f).removeFromBottom (16.0f),
                     Justification::centredLeft);
     }
 
@@ -640,7 +685,11 @@ void ClipView::mouseUp (const MouseEvent& e)
 }
 
 // ============================================================ Reverb / Delay / Both
-static const char* const modeNames[] { "Reverb", "Delay", "Both" };
+static const StringArray& modeNames()
+{
+    static const StringArray names = tr ({ { "Reverb", "Reverb", "Reverb" }, { "Delay", "Delay", "Delay" }, { "Both", "Les deux", "Ambos" } });
+    return names;
+}
 
 ModeTabs::ModeTabs (RangedAudioParameter& p)
     : attachment (p, [this] (float v) { current = roundToInt (v); repaint(); })
@@ -652,8 +701,8 @@ Rectangle<float> ModeTabs::tab (int i) const
 {
     const Font f (FontOptions (14.0f));
     float x = 0.0f;
-    for (int k = 0; k < i; ++k) x += GlyphArrangement::getStringWidth (f, modeNames[k]) + 32.0f;
-    return { x, 0.0f, GlyphArrangement::getStringWidth (f, modeNames[i]) + 10.0f, (float) getHeight() };
+    for (int k = 0; k < i; ++k) x += GlyphArrangement::getStringWidth (f, modeNames()[k]) + 32.0f;
+    return { x, 0.0f, GlyphArrangement::getStringWidth (f, modeNames()[i]) + 10.0f, (float) getHeight() };
 }
 
 void ModeTabs::paint (Graphics& g)
@@ -664,10 +713,10 @@ void ModeTabs::paint (Graphics& g)
         const bool on = i == current;
         g.setFont (FontOptions (14.0f, on ? Font::bold : Font::plain));
         g.setColour (on || i == hover ? SwellColours::text : SwellColours::dim);
-        g.drawText (modeNames[i], r, Justification::centredLeft);
+        g.drawText (modeNames()[i], r, Justification::centredLeft);
         if (on)
         {
-            const float w = GlyphArrangement::getStringWidth (g.getCurrentFont(), modeNames[i]);
+            const float w = GlyphArrangement::getStringWidth (g.getCurrentFont(), modeNames()[i]);
             g.setColour (SwellColours::accent());
             g.fillRoundedRectangle (r.getX(), r.getBottom() - 3.0f, w, 2.0f, 1.0f);
         }
@@ -694,39 +743,64 @@ ThrowMainView::ThrowMainView (ThrowAudioProcessor& p, SwellLookAndFeel& l)
 {
     logoS = ImageCache::getFromMemory (BinaryData::logo_s_png, BinaryData::logo_s_pngSize);
 
-    setupKnob (size,   ParamID::size,   "Size",   "Size of the room the word is thrown into.");
-    setupKnob (time,   ParamID::time,   "Time",   "Delay time, locked to your tempo. D = dotted.");
-    setupKnob (decay,  ParamID::decay,  "Decay",  "How long the throw rings (reverb), or how many echoes (delay).");
-    setupKnob (tone,   ParamID::tone,   "Tone",   "Darker or brighter throw.");
-    setupKnob (mix,    ParamID::mix,    "Mix",    "Level of the throw. The dry vocal always stays at 100 %.");
-    setupKnob (delayMix,  ParamID::delayMix,  "Delay mix",  "Both: level of the echoes.");
-    setupKnob (reverbMix, ParamID::reverbMix, "Reverb mix", "Both: level of the reverb the echoes go into.");
-    setupKnob (duck,   ParamID::duck,   "Duck",   "The throw steps back while the vocal sings again, and blooms in the gaps.");
-    setupKnob (gap,    ParamID::gap,    "Gap",    "Silence that ends a phrase. Shorter: more phrases, so more throws.");
-    setupKnob (width,  ParamID::width,  "Width",  "Mono to wide. In delay, the echoes bounce left and right.");
-    setupKnob (rise,   ParamID::rise,   "Rise",   "Reverse: the throw rises into the word. Rise + tail keeps the normal throw after it.");
-    setupKnob (output, ParamID::output, "Output", "Level of the clip.");
+    setupKnob (size,   ParamID::size,   tr ("Size", "Taille", "Tamaño"),
+               tr ("Size of the room the word is thrown into.", "Taille de la salle où part le mot.", "Tamaño de la sala a la que se lanza la palabra."));
+    setupKnob (time,   ParamID::time,   tr ("Time", "Temps", "Tiempo"),
+               tr ("Delay time, locked to your tempo. D = dotted.", "Durée du delay, calée sur ton tempo. D = pointé.", "Tiempo de delay, ajustado a tu tempo. D = con puntillo."));
+    setupKnob (decay,  ParamID::decay,  tr ("Decay", "Decay", "Decay"),
+               tr ("How long the throw rings (reverb), or how many echoes (delay).", "Durée du throw (reverb), ou nombre d'échos (delay).",
+                   "Cuánto dura el throw (reverb), o cuántos ecos (delay)."));
+    setupKnob (tone,   ParamID::tone,   tr ("Tone", "Timbre", "Tono"),
+               tr ("Darker or brighter throw.", "Throw plus sombre ou plus brillant.", "Throw más oscuro o más brillante."));
+    setupKnob (mix,    ParamID::mix,    tr ("Mix", "Mix", "Mezcla"),
+               tr ("Level of the throw. The dry vocal always stays at 100 %.", "Niveau du throw. La voix sèche reste toujours à 100 %.",
+                   "Nivel del throw. La voz seca siempre queda al 100 %."));
+    setupKnob (delayMix,  ParamID::delayMix,  tr ("Delay mix", "Mix delay", "Mezcla delay"),
+               tr ("Both: level of the echoes.", "Les deux : niveau des échos.", "Ambos: nivel de los ecos."));
+    setupKnob (reverbMix, ParamID::reverbMix, tr ("Reverb mix", "Mix reverb", "Mezcla reverb"),
+               tr ("Both: level of the reverb the echoes go into.", "Les deux : niveau de la reverb où partent les échos.",
+                   "Ambos: nivel de la reverb a la que van los ecos."));
+    setupKnob (duck,   ParamID::duck,   tr ("Duck", "Ducking", "Ducking"),
+               tr ("The throw steps back while the vocal sings again, and blooms in the gaps.", "Le throw s'efface quand la voix reprend, et s'épanouit dans les blancs.",
+                   "El throw se aparta cuando la voz vuelve a cantar, y florece en los huecos."));
+    setupKnob (gap,    ParamID::gap,    tr ("Gap", "Pause", "Pausa"),
+               tr ("Silence that ends a phrase. Shorter: more phrases, so more throws.", "Silence qui termine une phrase. Plus court : plus de phrases, donc plus de throws.",
+                   "Silencio que cierra una frase. Más corto: más frases, y por tanto más throws."));
+    setupKnob (width,  ParamID::width,  tr ("Width", "Largeur", "Anchura"),
+               tr ("Mono to wide. In delay, the echoes bounce left and right.", "De mono à large. En delay, les échos rebondissent à gauche et à droite.",
+                   "De mono a ancho. En delay, los ecos rebotan a izquierda y derecha."));
+    setupKnob (rise,   ParamID::rise,   tr ("Rise", "Montée", "Subida"),
+               tr ("Reverse: the throw rises into the word. Rise + tail keeps the normal throw after it.",
+                   "Reverse : le throw monte vers le mot. Montée+queue garde le throw normal après.",
+                   "Reverse: el throw sube hacia la palabra. Subida + cola mantiene el throw normal después."));
+    setupKnob (output, ParamID::output, tr ("Output", "Sortie", "Salida"), tr ("Level of the clip.", "Niveau du clip.", "Nivel del clip."));
 
     addAndMakeVisible (modeTabs);
-    modeTabs.setTooltip ("Throw the word into a reverb, a tempo delay, or the delay into the reverb.");
-    throwOnlyButton.setTooltip ("The clip holds the throw only, to put on its own track under your vocal.");
+    modeTabs.setTooltip (tr ("Throw the word into a reverb, a tempo delay, or the delay into the reverb.",
+                             "Envoie le mot dans une reverb, un delay calé sur le tempo, ou le delay dans la reverb.",
+                             "Lanza la palabra a una reverb, a un delay a tempo, o el delay a la reverb."));
+    throwOnlyButton.setTooltip (tr ("The clip holds the throw only, to put on its own track under your vocal.",
+                                    "Le clip ne contient que le throw, à poser sur sa propre piste sous ta voix.",
+                                    "El clip contiene solo el throw, para ponerlo en su propia pista bajo tu voz."));
     throwOnlyAttachment = std::make_unique<AudioProcessorValueTreeState::ButtonAttachment> (proc.apvts, ParamID::throwOnly, throwOnlyButton);
     addAndMakeVisible (throwOnlyButton);
 
     moreButton.setClickingTogglesState (true);
-    moreButton.setTooltip ("Duck, gap, width, rise and output.");
+    moreButton.setTooltip (tr ("Duck, gap, width, rise and output.", "Ducking, pause, largeur, montée et sortie.", "Ducking, pausa, anchura, subida y salida."));
     moreButton.onClick = [this] { setMoreOpen (moreButton.getToggleState()); };
     addAndMakeVisible (moreButton);
 
     menuButton.setButtonText (String (CharPointer_UTF8 ("\xe2\x80\xa2\xe2\x80\xa2\xe2\x80\xa2")));
     menuButton.getProperties().set ("flat", true);
     menuButton.getProperties().set ("fontSize", 10.0f);
-    menuButton.setTooltip ("Load a sample, words, clips folder, help, settings");
+    menuButton.setTooltip (tr ("Load a sample, words, clips folder, help, settings", "Charger un sample, mots, dossier des clips, aide, réglages",
+                                 "Cargar un sample, palabras, carpeta de clips, ayuda, ajustes"));
     menuButton.onClick = [this] { showMainMenu(); };
     addAndMakeVisible (menuButton);
 
     presetButton.getProperties().set ("flat", true);
-    presetButton.setTooltip ("Presets. Save your own settings with Save preset.");
+    presetButton.setTooltip (tr ("Presets. Save your own settings with Save preset.", "Presets. Enregistre tes propres réglages avec Enregistrer le preset.",
+                                   "Presets. Guarda tus propios ajustes con Guardar preset."));
     presetButton.onClick = [this] { showPresetMenu(); };
     addAndMakeVisible (presetButton);
 
@@ -735,12 +809,14 @@ ThrowMainView::ThrowMainView (ThrowAudioProcessor& p, SwellLookAndFeel& l)
     clip.onDragStarted = [this] { proc.markDragged(); };
     clip.onWordClicked = [this] (int w) { proc.toggleWord (w); };
     captureButton.onClick = [this] { proc.toggleCapture(); };
-    captureButton.setTooltip ("Arm, then press play in your DAW. Recording starts on the first sound and stops with playback.");
+    captureButton.setTooltip (tr ("Arm, then press play in your DAW. Recording starts on the first sound and stops with playback.",
+                                    "Arme, puis lance la lecture dans ton DAW. L'enregistrement démarre au premier son et s'arrête avec la lecture.",
+                                    "Arma y pulsa play en tu DAW. La grabación empieza con el primer sonido y se detiene con la reproducción."));
     playButton.onClick = [this] { proc.togglePreview(); };
-    playButton.setTooltip ("Listen to the clip.");
+    playButton.setTooltip (tr ("Listen to the clip.", "Écoute le clip.", "Escucha el clip."));
     dragButton.setPrimary (true);
     dragButton.onDragOut = [this] { clip.startDrag(); };
-    dragButton.setTooltip ("Drag this into your playlist.");
+    dragButton.setTooltip (tr ("Drag this into your playlist.", "Glisse-le dans ta playlist.", "Arrástralo a tu playlist."));
     for (auto* b : { &captureButton, &playButton, &dragButton })
         addAndMakeVisible (b);
 
@@ -783,7 +859,7 @@ void ThrowMainView::updateForMode()
     size.label.setAlpha (m != ThrowEngine::delayMode ? 1.0f : 0.35f);
     time.label.setAlpha (m != ThrowEngine::reverbMode ? 1.0f : 0.35f);
     const bool delay = m == ThrowEngine::delayMode;
-    decay.label.setText (delay ? "Repeats" : "Decay", dontSendNotification);
+    decay.label.setText (delay ? tr ("Repeats", "Répétitions", "Repeticiones") : tr ("Decay", "Decay", "Decay"), dontSendNotification);
     decay.slider.textFromValueFunction = [delay] (double v)
     {
         return delay ? String (ThrowEngine::repeatsFor ((float) v)) + String (CharPointer_UTF8 (" \xc3\x97"))
@@ -837,12 +913,12 @@ void ThrowMainView::showMainMenu()
 {
     PopupMenu m;
     m.setLookAndFeel (&lnf);
-    m.addItem (1, "Load a sample");
-    m.addItem (5, "Last word of each phrase", proc.hasCustomWords());
-    m.addItem (2, "Open clips folder");
+    m.addItem (1, tr ("Load a sample", "Charger un sample", "Cargar un sample"));
+    m.addItem (5, tr ("Last word of each phrase", "Dernier mot de chaque phrase", "Última palabra de cada frase"), proc.hasCustomWords());
+    m.addItem (2, tr ("Open clips folder", "Ouvrir le dossier des clips", "Abrir la carpeta de clips"));
     m.addSeparator();
-    m.addItem (3, "How it works");
-    m.addItem (4, "Settings");
+    m.addItem (3, tr ("How it works", "Mode d'emploi", "Cómo funciona"));
+    m.addItem (4, tr ("Settings", "Réglages", "Ajustes"));
     m.showMenuAsync (PopupMenu::Options().withTargetComponent (menuButton), [this] (int id)
     {
         switch (id)
@@ -860,7 +936,7 @@ void ThrowMainView::showMainMenu()
 void ThrowMainView::refreshPresetLabel()
 {
     auto name = proc.getPresetName();
-    if (name.isEmpty()) name = "Presets";
+    if (name.isEmpty()) name = tr ("Presets", "Presets", "Presets");
     else if (proc.isPresetModified()) name += "*";
     if (name != presetLabel)
     {
@@ -882,7 +958,7 @@ void ThrowMainView::showPresetMenu()
         if (! list[(size_t) i].factory && ! anyUser)
         {
             m.addSeparator();
-            m.addSectionHeader ("My presets");
+            m.addSectionHeader (tr ("My presets", "Mes presets", "Mis presets"));
             anyUser = true;
         }
         m.addItem (1 + i, list[(size_t) i].name, true, list[(size_t) i].name == current);
@@ -890,9 +966,9 @@ void ThrowMainView::showPresetMenu()
             del.addItem (1001 + i, list[(size_t) i].name);
     }
     m.addSeparator();
-    m.addItem (2000, fr ("Save preset…"));
+    m.addItem (2000, tr ("Save preset…", "Enregistrer le preset…", "Guardar preset…"));
     if (anyUser)
-        m.addSubMenu ("Delete preset", del);
+        m.addSubMenu (tr ("Delete preset", "Supprimer un preset", "Eliminar preset"), del);
     m.showMenuAsync (PopupMenu::Options().withTargetComponent (presetButton), [this] (int id)
     {
         if (id >= 1 && id < 1000)        proc.loadPreset (id - 1);
@@ -904,15 +980,16 @@ void ThrowMainView::showPresetMenu()
 
 void ThrowMainView::askPresetName()
 {
-    auto* w = new AlertWindow ("Save preset", "Name your preset.", MessageBoxIconType::NoIcon, this);
+    auto* w = new AlertWindow (tr ("Save preset", "Enregistrer le preset", "Guardar preset"),
+                              tr ("Name your preset.", "Donne un nom à ton preset.", "Ponle nombre a tu preset."), MessageBoxIconType::NoIcon, this);
     w->setLookAndFeel (&lnf);
     const auto current = proc.getPresetName();
     bool isUser = false;
     for (auto& p : proc.getPresets())
         isUser = isUser || (! p.factory && p.name == current);
     w->addTextEditor ("name", isUser ? current : String(), {});
-    w->addButton ("Save", 1, KeyPress (KeyPress::returnKey));
-    w->addButton ("Cancel", 0, KeyPress (KeyPress::escapeKey));
+    w->addButton (tr ("Save", "Enregistrer", "Guardar"), 1, KeyPress (KeyPress::returnKey));
+    w->addButton (tr ("Cancel", "Annuler", "Cancelar"), 0, KeyPress (KeyPress::escapeKey));
     w->enterModalState (true, ModalCallbackFunction::create ([this, w] (int result)
     {
         if (result == 1)
@@ -923,7 +1000,7 @@ void ThrowMainView::askPresetName()
 
 void ThrowMainView::chooseFile()
 {
-    chooser = std::make_unique<FileChooser> ("Choose a vocal", File(), "*.wav;*.aif;*.aiff;*.flac;*.mp3;*.m4a;*.ogg");
+    chooser = std::make_unique<FileChooser> (tr ("Choose a vocal", "Choisir une voix", "Elegir una voz"), File(), "*.wav;*.aif;*.aiff;*.flac;*.mp3;*.m4a;*.ogg");
     chooser->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles, [this] (const FileChooser& fc)
     {
         auto f = fc.getResult();
@@ -987,7 +1064,10 @@ void ThrowMainView::timerCallback()
         const auto info = proc.getRenderInfo();
         clip.setInfo (info);
         const bool ready = info.file.existsAsFile();
-        clip.setTooltip (ready ? "Click a word in the strip to add it to the throw or take it out. Drag the clip into your playlist." : String());
+        clip.setTooltip (ready ? tr ("Click a word in the strip to add it to the throw or take it out. Drag the clip into your playlist.",
+                                     "Clique un mot dans la bande pour l'ajouter au throw ou l'en retirer. Glisse le clip dans ta playlist.",
+                                     "Haz clic en una palabra de la banda para añadirla al throw o quitarla. Arrastra el clip a tu playlist.")
+                              : String());
         playButton.setEnabled (ready);
         dragButton.setEnabled (ready);
     }
@@ -1006,20 +1086,23 @@ void ThrowMainView::timerCallback()
     }
 
     const bool playing = proc.isPreviewPlaying();
-    const String playText = playing && ! proc.isWordPlaying() ? "Stop" : "Preview";
+    const bool showStop = playing && ! proc.isWordPlaying();
+    const String playText = showStop ? tr ("Stop", "Stop", "Parar") : tr ("Preview", "Écouter", "Escuchar");
     if (playButton.getButtonText() != playText)
         playButton.setButtonText (playText);
+    playButton.setShowsStop (showStop);
     clip.setPlayhead (playing && ! proc.isWordPlaying() ? proc.getPreviewProgress() : -1.0f);
     clip.setWordPlaying (proc.isWordPlaying());
 
     ++blink;
-    String capText = "Capture";
+    String capText = tr ("Capture", "Capturer", "Capturar");
     bool recording = false;
     switch (proc.getCaptureState())
     {
         case ThrowAudioProcessor::CaptureState::idle:      break;
-        case ThrowAudioProcessor::CaptureState::armed:     capText = (blink / 12) % 2 ? fr ("Waiting for play…") : fr ("Press play…"); break;
-        case ThrowAudioProcessor::CaptureState::recording: capText = "Stop  " + String (proc.getCaptureSeconds(), 1) + " s"; recording = true; break;
+        case ThrowAudioProcessor::CaptureState::armed:     capText = (blink / 12) % 2 ? tr ("Waiting for play…", "Attente de lecture…", "Esperando el play…")
+                                                                                  : tr ("Press play…", "Lance la lecture…", "Pulsa play…"); break;
+        case ThrowAudioProcessor::CaptureState::recording: capText = tr ("Stop  ", "Stop  ", "Parar  ") + String (proc.getCaptureSeconds(), 1) + " s"; recording = true; break;
     }
     if (captureButton.getButtonText() != capText)
         captureButton.setButtonText (capText);

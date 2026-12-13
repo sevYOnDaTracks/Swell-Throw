@@ -1,6 +1,9 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 #include <juce_audio_formats/juce_audio_formats.h>
+#include "SwellLang.h"
+
+using swell::tr;
 
 static juce::String fr (const char* utf8) { return juce::String (juce::CharPointer_UTF8 (utf8)); }
 
@@ -38,29 +41,31 @@ juce::AudioProcessorValueTreeState::ParameterLayout ThrowAudioProcessor::createL
     using namespace juce;
     std::vector<std::unique_ptr<RangedAudioParameter>> p;
     auto pct = [] (float v, int) { return String (roundToInt (v * 100)) + " %"; };
-    auto unit = [] (const char* id, const char* name, float def, std::function<String (float, int)> text)
+    auto unit = [] (const char* id, const String& name, float def, std::function<String (float, int)> text)
     {
         return std::make_unique<AudioParameterFloat> (ParameterID { id, 1 }, name, NormalisableRange<float> (0.0f, 1.0f, 0.001f), def,
                                                       AudioParameterFloatAttributes().withStringFromValueFunction (std::move (text)));
     };
 
-    p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { ParamID::mode, 1 }, "Mode", StringArray { "Reverb", "Delay", "Both" }, 2));
-    p.push_back (unit (ParamID::size, "Size", 0.6f, [] (float v, int) { return ThrowEngine::roomName (v); }));
-    p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { ParamID::time, 1 }, "Time", ThrowEngine::timeNames(), 1));
-    p.push_back (unit (ParamID::decay, "Decay", 0.55f, [] (float v, int) { return String (ThrowEngine::reverbSeconds (v), 1) + " s"; }));
-    p.push_back (unit (ParamID::tone, "Tone", 0.55f, pct));
-    p.push_back (unit (ParamID::mix, "Mix", 0.7f, pct));
-    p.push_back (unit (ParamID::delayMix, "Delay mix", 0.55f, pct));
-    p.push_back (unit (ParamID::reverbMix, "Reverb mix", 0.7f, pct));
-    p.push_back (unit (ParamID::duck, "Duck", 0.0f, [] (float v, int) { return v < 0.005f ? String ("Off") : String (roundToInt (v * 100)) + " %"; }));
-    p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { ParamID::gap, 1 }, "Gap", NormalisableRange<float> (120.0f, 1000.0f, 1.0f), 300.0f,
+    p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { ParamID::mode, 1 }, tr ("Mode", "Mode", "Modo"),
+                                                         tr ({ { "Reverb", "Reverb", "Reverb" }, { "Delay", "Delay", "Delay" }, { "Both", "Les deux", "Ambos" } }), 2));
+    p.push_back (unit (ParamID::size, tr ("Size", "Taille", "Tamaño"), 0.6f, [] (float v, int) { return ThrowEngine::roomName (v); }));
+    p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { ParamID::time, 1 }, tr ("Time", "Temps", "Tiempo"), ThrowEngine::timeNames(), 1));
+    p.push_back (unit (ParamID::decay, tr ("Decay", "Decay", "Decay"), 0.55f, [] (float v, int) { return String (ThrowEngine::reverbSeconds (v), 1) + " s"; }));
+    p.push_back (unit (ParamID::tone, tr ("Tone", "Timbre", "Tono"), 0.55f, pct));
+    p.push_back (unit (ParamID::mix, tr ("Mix", "Mix", "Mezcla"), 0.7f, pct));
+    p.push_back (unit (ParamID::delayMix, tr ("Delay mix", "Mix delay", "Mezcla delay"), 0.55f, pct));
+    p.push_back (unit (ParamID::reverbMix, tr ("Reverb mix", "Mix reverb", "Mezcla reverb"), 0.7f, pct));
+    p.push_back (unit (ParamID::duck, tr ("Duck", "Ducking", "Ducking"), 0.0f, [] (float v, int) { return v < 0.005f ? tr ("Off", "Off", "Off") : String (roundToInt (v * 100)) + " %"; }));
+    p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { ParamID::gap, 1 }, tr ("Gap", "Pause", "Pausa"), NormalisableRange<float> (120.0f, 1000.0f, 1.0f), 300.0f,
         AudioParameterFloatAttributes().withStringFromValueFunction ([] (float v, int) { return String (roundToInt (v)) + " ms"; })));
-    p.push_back (unit (ParamID::width, "Width", 0.8f, pct));
-    p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { ParamID::rise, 1 }, "Rise", StringArray { "Off", "Rise", "Rise + tail" }, 0));
-    p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { ParamID::output, 1 }, "Output",
+    p.push_back (unit (ParamID::width, tr ("Width", "Largeur", "Anchura"), 0.8f, pct));
+    p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { ParamID::rise, 1 }, tr ("Rise", "Montée", "Subida"),
+                                                         tr ({ { "Off", "Off", "Off" }, { "Rise", "Montée", "Subida" }, { "Rise + tail", "Montée+queue", "Subida + cola" } }), 0));
+    p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { ParamID::output, 1 }, tr ("Output", "Sortie", "Salida"),
         NormalisableRange<float> (-24.0f, 12.0f, 0.1f), 0.0f,
         AudioParameterFloatAttributes().withStringFromValueFunction ([] (float v, int) { return String (v, 1) + " dB"; })));
-    p.push_back (std::make_unique<AudioParameterBool> (ParameterID { ParamID::throwOnly, 1 }, "Throw only", false));
+    p.push_back (std::make_unique<AudioParameterBool> (ParameterID { ParamID::throwOnly, 1 }, tr ("Throw only", "Throw seul", "Solo throw"), false));
     return { p.begin(), p.end() };
 }
 
@@ -353,19 +358,21 @@ void ThrowAudioProcessor::toggleCapture()
     {
         if (captureBuffer.getNumSamples() == 0)
         {
-            setRenderStatus ("Start playback once before capturing", false);
+            setRenderStatus (tr ("Start playback once before capturing", "Lance la lecture une fois avant de capturer",
+                                 "Inicia la reproducción una vez antes de capturar"), false);
             return;
         }
         captureStopRequest.store (false);
         captureDone.store (false);
         captureWrite.store (0);
         captureState.store ((int) CaptureState::armed, std::memory_order_release);
-        setRenderStatus ("Capture armed: press play in your DAW", false);
+        setRenderStatus (tr ("Capture armed: press play in your DAW", "Capture armée : lance la lecture dans ton DAW",
+                             "Captura armada: pulsa play en tu DAW"), false);
     }
     else if (state == CaptureState::armed)
     {
         captureState.store ((int) CaptureState::idle);
-        setRenderStatus ("Capture cancelled", false);
+        setRenderStatus (tr ("Capture cancelled", "Capture annulée", "Captura cancelada"), false);
     }
     else
         captureStopRequest.store (true);
@@ -381,7 +388,7 @@ void ThrowAudioProcessor::finishCapture()
     const int n = captureWrite.load();
     if (n < (int) (0.05 * currentSampleRate))
     {
-        setRenderStatus ("Capture too short", false);
+        setRenderStatus (tr ("Capture too short", "Capture trop courte", "Captura demasiado corta"), false);
         return;
     }
     juce::AudioBuffer<float> src (2, n);
@@ -399,7 +406,7 @@ void ThrowAudioProcessor::renderFromFile (const juce::File& f)
     std::unique_ptr<juce::AudioFormatReader> reader (fm.createReaderFor (f));
     if (reader == nullptr)
     {
-        setRenderStatus ("Unsupported format: " + f.getFileName(), false);
+        setRenderStatus (tr ("Unsupported format: ", "Format non pris en charge : ", "Formato no compatible: ") + f.getFileName(), false);
         return;
     }
     const int len = (int) juce::jmin (reader->lengthInSamples, (juce::int64) (maxCaptureSeconds * reader->sampleRate));
@@ -430,7 +437,7 @@ void ThrowAudioProcessor::renderFromBuffer (const juce::AudioBuffer<float>& sour
 
     const auto settings = currentSettings();
     const auto key = renderKey();
-    setRenderStatus (fr ("Rendering…"), true);
+    setRenderStatus (tr ("Rendering…", "Rendu en cours…", "Renderizando…"), true);
 
     auto srcCopy = newSource ? std::make_shared<juce::AudioBuffer<float>> (source) : lastSource;
     lastSource      = srcCopy;
@@ -510,18 +517,19 @@ void ThrowAudioProcessor::renderFromBuffer (const juce::AudioBuffer<float>& sour
                 juce::String what;
                 if (settings.mode == ThrowEngine::delayMode)
                     what << "Delay " << ThrowEngine::timeNames()[settings.time] << fr (" × ") << ThrowEngine::repeatsFor (settings.decay)
-                         << " at " << juce::roundToInt (settings.bpm) << " BPM";
+                         << tr (" at ", " à ", " a ") << juce::roundToInt (settings.bpm) << " BPM";
                 else if (settings.mode == ThrowEngine::reverbMode)
                     what << ThrowEngine::roomName (settings.size) << " " << juce::String (ThrowEngine::reverbSeconds (settings.decay), 1) << " s";
                 else
-                    what << "Delay " << ThrowEngine::timeNames()[settings.time] << " into " << ThrowEngine::roomName (settings.size);
-                renderInfo.status = juce::String (res.phrases) + (res.phrases > 1 ? " phrases" : " phrase") + fr ("  ·  ")
+                    what << "Delay " << ThrowEngine::timeNames()[settings.time] << tr (" into ", " dans ", " en ") << ThrowEngine::roomName (settings.size);
+                renderInfo.status = juce::String (res.phrases) + (res.phrases > 1 ? tr (" phrases", " phrases", " frases") : tr (" phrase", " phrase", " frase")) + fr ("  ·  ")
                                   + juce::String ((int) res.thrown.size()) + ((int) res.thrown.size() == 1 ? " throw" : " throws")
                                   + fr ("  ·  ") + what;
                 if (res.preroll > 0)
                 {
                     const int beats = juce::roundToInt (res.preroll / (60.0 / settings.bpm * sr));
-                    renderInfo.status << fr ("  ·  Rise: drop the clip ") << beats << (beats > 1 ? " beats" : " beat") << " early";
+                    renderInfo.status << tr ("  ·  Rise: drop the clip ", "  ·  Montée : place le clip ", "  ·  Subida: coloca el clip ") << beats
+                                      << (beats > 1 ? tr (" beats early", " temps plus tôt", " tiempos antes") : tr (" beat early", " temps plus tôt", " tiempo antes"));
                 }
             }
             else
@@ -533,7 +541,8 @@ void ThrowAudioProcessor::renderFromBuffer (const juce::AudioBuffer<float>& sour
                 renderInfo.words.clear();
                 renderInfo.wordPhrase.clear();
                 renderInfo.thrown.clear();
-                renderInfo.status = res.ok ? "Could not write to Music/Swell Throw" : "No voice found in this sound";
+                renderInfo.status = res.ok ? tr ("Could not write to Music/Swell Throw", "Impossible d'écrire dans Musique/Swell Throw", "No se pudo escribir en Música/Swell Throw")
+                                            : tr ("No voice found in this sound", "Aucune voix trouvée dans ce son", "No se encontró ninguna voz en este sonido");
             }
             ++renderVersion;
         }
