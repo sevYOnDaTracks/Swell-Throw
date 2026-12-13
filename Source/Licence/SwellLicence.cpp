@@ -81,6 +81,13 @@ juce::String Licence::normaliseKey (const juce::String& raw)
     return "SWELL-" + chars.substring (0, 5) + "-" + chars.substring (5, 10) + "-" + chars.substring (10, 15) + "-" + chars.substring (15);
 }
 
+juce::String Licence::takeAppKeyOnce()
+{
+    if (appKeyTaken.exchange (true)) return {};
+    const auto f = licenceFile().getSiblingFile (juce::String (licence_config::product) + ".key");
+    return f.existsAsFile() ? f.loadFileAsString().trim() : juce::String();
+}
+
 bool Licence::verify (const juce::String& file, const juce::String& product, const juce::String& machine, Info& out)
 {
     const auto trimmed = file.trim();
@@ -332,6 +339,19 @@ LicencePanel::LicencePanel (Style s) : style (s)
     setVisible (! licence->isUnlocked());
     if (licence->isTrialExpired()) keyField.setText (licence->info().key, false);
     startTimer (30000);
+    tryAppKey();
+}
+
+// Installé depuis l'app Swell Audio : la clé est déjà là, on active sans demander de clic.
+// En cas d'échec, l'écran normal reste, avec la clé dans le champ et le message d'erreur.
+void LicencePanel::tryAppKey()
+{
+    if (licence->isUnlocked()) return;
+    const auto key = licence->takeAppKeyOnce();
+    if (key.isEmpty()) return;
+    keyField.setText (key, false);
+    juce::Component::SafePointer<LicencePanel> safe (this);
+    juce::MessageManager::callAsync ([safe] { if (safe != nullptr) safe->submit(); });
 }
 
 LicencePanel::~LicencePanel()
